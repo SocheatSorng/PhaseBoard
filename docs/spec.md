@@ -1,0 +1,75 @@
+# PhaseBoard spec (draft, awaiting approval)
+
+Intent: `docs/intent/phaseboard.md`.
+
+## Objective
+
+One `phaseboard.exe` that gives one person a browser kanban for projects, milestones and tasks,
+and gives Claude the same data over MCP (stdio). Both modes open the same SQLite file in
+`%LOCALAPPDATA%\PhaseBoard\phaseboard.db`.
+
+## Stack
+
+| Concern    | Choice                                                                |
+| ---------- | --------------------------------------------------------------------- |
+| HTTP       | `axum` + `tokio`, bound to `127.0.0.1:7878` only                      |
+| Templates  | `askama` (compile-time checked HTML)                                  |
+| Interaction | `htmx` + `SortableJS`, vendored and embedded in the exe |
+| Database   | `sqlx` with SQLite, WAL mode, `busy_timeout`, embedded migrations     |
+| MCP        | `rmcp` (official Rust MCP SDK), stdio transport                       |
+| Markdown   | `pulldown-cmark` + `ammonia` (sanitised HTML)                         |
+
+## Data model (v1)
+
+- **project**: id, key (e.g. `PLUG`), name, description, created/updated.
+- **stage**: id, project_id, name, position, is_done (defaults: Backlog, To Do, In Progress,
+  Review, Done).
+- **milestone**: id, project_id, name, description, due_date, position.
+- **task**: id, project_id, number (per project, so `PLUG-12`), title, description (Markdown),
+  stage_id, milestone_id?, priority (none/low/medium/high/urgent), due_date?, position,
+  created/updated.
+- **tag** + **task_tag**: per-project tags.
+- **activity**: id, task_id, actor (`web` | `mcp`), kind, detail (JSON), at. Written in the
+  same transaction as every change.
+
+## Safety rules (tested)
+
+1. Binds to loopback only; no flag can change it.
+2. Rejects any request whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>`.
+3. Rejects state-changing requests without a matching `Origin` and a per-session CSRF token.
+4. Markdown is sanitised; no user text reaches the page unescaped.
+5. The database lives outside the repo; tests use temp databases only.
+6. MCP tools never hard-delete: delete goes to an archive flag; only the web UI can purge,
+   with a confirmation.
+
+## Phases (riskiest first)
+
+**Phase 1: shared database core + MCP.** Prove the risky assumption: the web server and an MCP
+process can write the same SQLite file at the same time without `database is locked` errors
+or lost updates, and Claude can drive it. Done when the schema, migrations and repository layer
+are in place; `phaseboard mcp` exposes list/create/update/move tools for projects, milestones
+and tasks; a test runs two processes writing concurrently with no errors or lost writes; and
+Claude, registered in Claude Code, creates a project with a milestone and tasks.
+
+**Phase 2: web read views.** `phaseboard serve` with the Host/Origin guard, a project list, and
+a kanban board per project (columns = stages, cards show key, title, priority, tags, due date,
+milestone), filtered by milestone. Done when the safety tests pass against the real router and
+the UI designer agent signs off in light and dark mode.
+
+**Phase 3: web editing.** Create/edit tasks, milestones and projects; drag-and-drop between
+stages and reorder within a column (htmx + SortableJS); tags; CSRF tokens. Done when every edit
+writes an activity entry and refreshes the board without a full reload.
+
+**Phase 4: activity, polish, release.** Task detail with the activity log (`web`/`mcp` shown),
+search, keyboard shortcuts, `build.ps1` release exe, optional "start with Windows" shortcut
+created by the user. Done after the security review and a real end-to-end run by you.
+
+## Out of scope (v1)
+
+Other users and logins, GitHub/PR linking, timesheets, Gantt, recurring tasks, attachments,
+email, Linear import.
+
+## Open decisions (asked before phase 1)
+
+1. Port `7878`, or another?
+2. Should MCP's `move_task` to a done stage be allowed, or only the web UI marks things done?

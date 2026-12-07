@@ -1,0 +1,33 @@
+# Build output
+/target/
+/dist/
+
+# Secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+secrets*.json
+*token*.txt
+
+# Local databases (real data lives in %LOCALAPPDATA%, never here)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Editors, OS and local Claude settings
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
+.claude/settings.local.json
+
+# UI harness screenshots
+/tools/ui-harness/out/
