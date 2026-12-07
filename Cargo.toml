@@ -10,7 +10,9 @@ publish = false
 [dependencies]
 ammonia = "4.2.6"
 askama = "0.16.1"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query", "form"] }
+form_urlencoded = "1.2.3"
+getrandom = "0.4"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 rmcp = { version = "3.12.1", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
 schemars = "1"

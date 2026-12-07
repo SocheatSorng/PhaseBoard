@@ -164,6 +164,8 @@ struct MilestoneOption {
 #[derive(Template)]
 #[template(path = "board.html")]
 struct BoardPage {
+    /// The CSRF token, for `app.js` (drag-and-drop) and the board's forms.
+    csrf: String,
     project: Project,
     milestones: Vec<MilestoneOption>,
     /// The milestone filter as a query string (`?milestone=3`), or empty.
@@ -273,6 +275,7 @@ pub(super) async fn board(
         })
         .collect();
     render(&BoardPage {
+        csrf: app.csrf.as_str().to_string(),
         project,
         milestones,
         filter_query: selected.map_or_else(String::new, |id| format!("?milestone={id}")),

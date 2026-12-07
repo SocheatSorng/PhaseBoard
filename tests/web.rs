@@ -81,21 +81,37 @@ async fn absolute_form_uri_must_name_this_server() {
 }
 
 #[tokio::test]
-async fn only_reads_are_accepted() {
+async fn only_get_head_and_post_are_accepted() {
     let (_dir, _repo, router) = app().await;
     for path in PATHS {
-        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+        for method in ["PUT", "PATCH", "DELETE", "OPTIONS"] {
             let req = Request::builder()
                 .method(method)
                 .uri(*path)
                 .header("host", own_host())
                 .header("origin", format!("http://{}", own_host()))
+                .header("x-phaseboard-csrf", common::token().as_str())
                 .body(Body::empty())
                 .unwrap();
             let r = send(&router, req).await;
             assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED, "{method} {path}");
-            assert_eq!(r.header("allow"), "GET, HEAD", "{method} {path}");
+            assert_eq!(r.header("allow"), "GET, HEAD, POST", "{method} {path}");
         }
+    }
+}
+
+#[tokio::test]
+async fn a_post_without_the_token_is_refused_everywhere() {
+    let (_dir, _repo, router) = app().await;
+    for path in PATHS {
+        let req = Request::post(*path)
+            .header("host", own_host())
+            .header("origin", format!("http://{}", own_host()))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from("title=x"))
+            .unwrap();
+        let r = send(&router, req).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "POST {path}");
     }
 }
 
@@ -127,7 +143,7 @@ async fn security_headers_are_on_every_response() {
             assert!(csp.contains("frame-ancestors 'none'"), "{path} {host}");
             assert!(!csp.contains("unsafe"), "{path} {host}: {csp}");
             assert_eq!(r.header("x-content-type-options"), "nosniff", "{path}");
-            assert_eq!(r.header("referrer-policy"), "no-referrer", "{path}");
+            assert_eq!(r.header("referrer-policy"), "same-origin", "{path}");
             assert!(!r.header("cache-control").is_empty(), "{path} {host}");
             assert_eq!(
                 r.header("cross-origin-resource-policy"),
@@ -349,6 +365,21 @@ async fn board_errors_have_the_right_status() {
             r.body
         );
     }
+}
+
+#[tokio::test]
+async fn board_page_carries_the_csrf_token() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let r = get(&router, "/p/PLUG").await;
+    let want = format!(
+        "<meta name=\"csrf-token\" content=\"{}\">",
+        common::token().as_str()
+    );
+    assert!(r.body.contains(&want), "{}", r.body);
+    // Not in the refresh fragment: it is swapped into the page, which already has it.
+    let r = get(&router, "/p/PLUG/board").await;
+    assert!(!r.body.contains(common::token().as_str()));
 }
 
 #[tokio::test]

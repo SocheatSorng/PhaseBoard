@@ -19,12 +19,20 @@ pub fn own_host() -> String {
     format!("127.0.0.1:{DEFAULT_PORT}")
 }
 
+/// The CSRF token of every test router (one per test binary).
+pub fn token() -> web::CsrfToken {
+    static TOKEN: std::sync::OnceLock<web::CsrfToken> = std::sync::OnceLock::new();
+    TOKEN
+        .get_or_init(|| web::CsrfToken::generate().unwrap())
+        .clone()
+}
+
 /// A fresh temp database, a repo on it (as `mcp`, the way Claude fills it) and the router.
 pub async fn app() -> (TempDir, Repo, Router) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(&dir.path().join("t.db")).await.unwrap();
     let writer = Repo::new(pool.clone(), Actor::Mcp);
-    let router = web::router(Repo::new(pool, Actor::Web), DEFAULT_PORT);
+    let router = web::router(Repo::new(pool, Actor::Web), DEFAULT_PORT, token());
     (dir, writer, router)
 }
 

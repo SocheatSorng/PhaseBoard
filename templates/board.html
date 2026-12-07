@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ project.key }} · {{ project.name }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ csrf }}">{% endblock %}
 {% block crumbs %}<span class="sep">/</span><span>{{ project.key }}</span>{% endblock %}
 {% block content %}
 <div class="page-head">
