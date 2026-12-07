@@ -1,6 +1,6 @@
 # Phase 3 plan: web editing
 
-Spec: `docs/spec.md` (Phase 3). Draft 2026-12-08, awaiting approval. Branch
+Spec: `docs/spec.md` (Phase 3). Drafted and approved 2026-12-08. Branch
 `claude/phase3-web-editing`. Tracked in PhaseBoard itself: project `PB`, milestone
 "Phase 3: web editing".
 
