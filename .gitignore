@@ -20,6 +20,7 @@ secrets*.json
 *.db-shm
 *.sqlite
 *.sqlite3
+*.open-lock
 
 # Editors, OS and local Claude settings
 .vscode/

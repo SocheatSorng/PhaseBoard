@@ -256,15 +256,20 @@ impl Repo {
 
         let mut changes = Changes::default();
         changes.note("title", &old.title, &title);
-        changes.note("description", &old.description, &description);
+        changes.note_text("description", &old.description, &description);
         changes.note("milestone_id", &old.milestone_id, &milestone_id);
         changes.note("priority", &old.priority, &priority);
         changes.note("due_date", &old.due_date, &due_date);
         changes.note("archived", &old.archived, &archived);
         if let Some(new_tags) = &tags {
             let mut sorted = new_tags.clone();
-            sorted.sort_by_key(|t| t.to_lowercase());
-            let lower = |v: &[String]| v.iter().map(|t| t.to_lowercase()).collect::<Vec<_>>();
+            // ASCII-only case folding, the same as the tag dedupe and SQLite's NOCASE.
+            sorted.sort_by_key(|t| t.to_ascii_lowercase());
+            let lower = |v: &[String]| {
+                let mut v: Vec<String> = v.iter().map(|t| t.to_ascii_lowercase()).collect();
+                v.sort();
+                v
+            };
             if lower(&sorted) != lower(&old.tags) {
                 changes.note("tags", &old.tags, &sorted);
             }
@@ -381,10 +386,11 @@ async fn resolve_stage(
     key: &str,
     name: &str,
 ) -> Result<StageRef> {
+    let name = validate::line("stage", name, validate::NAME_MAX)?;
     let found: Option<(i64, String)> =
         sqlx::query_as("SELECT id, name FROM stage WHERE project_id = ? AND name = ?")
             .bind(project_id)
-            .bind(name.trim())
+            .bind(&name)
             .fetch_optional(&mut *conn)
             .await?;
     if let Some((id, name)) = found {
@@ -396,7 +402,8 @@ async fn resolve_stage(
             .fetch_all(&mut *conn)
             .await?;
     Err(Error::Invalid(format!(
-        "project {key} has no stage {name:?}; stages are: {}",
+        "project {key} has no stage {}; stages are: {}",
+        validate::shown(&name),
         names.join(", ")
     )))
 }

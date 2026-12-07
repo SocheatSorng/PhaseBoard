@@ -572,3 +572,69 @@ async fn foreign_keys_are_enforced_by_the_database() {
         "a task in a stage that does not exist must be refused"
     );
 }
+
+// ---------- security review follow-ups ----------
+
+#[tokio::test]
+async fn description_changes_are_logged_by_length_not_text() {
+    let (_d, repo) = repo(Actor::Mcp).await;
+    plug(&repo).await;
+    repo.create_task("PLUG", task("a")).await.unwrap();
+    repo.update_task(
+        "PLUG-1",
+        TaskPatch {
+            description: Some("x".repeat(5000)),
+            ..TaskPatch::default()
+        },
+    )
+    .await
+    .unwrap();
+    let act = repo.task_activity("PLUG-1").await.unwrap();
+    let d = &act.last().unwrap().detail["description"];
+    assert_eq!(
+        *d,
+        serde_json::json!({"changed": true, "from_len": 0, "to_len": 5000})
+    );
+}
+
+#[tokio::test]
+async fn tag_case_changes_outside_ascii_are_not_lost() {
+    let (_d, repo) = repo(Actor::Mcp).await;
+    plug(&repo).await;
+    repo.create_task(
+        "PLUG",
+        NewTask {
+            tags: vec!["É".into()],
+            ..task("a")
+        },
+    )
+    .await
+    .unwrap();
+    let t = repo
+        .update_task(
+            "PLUG-1",
+            TaskPatch {
+                tags: Some(vec!["é".into()]),
+                ..TaskPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(t.tags, ["é"]);
+    assert_eq!(repo.task_activity("PLUG-1").await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn stage_names_are_validated_and_not_echoed_in_full() {
+    let (_d, repo) = repo(Actor::Mcp).await;
+    plug(&repo).await;
+    repo.create_task("PLUG", task("a")).await.unwrap();
+    let Err(e) = repo.move_task("PLUG-1", &"z".repeat(100_000)).await else {
+        panic!()
+    };
+    assert!(e.to_string().len() < 300, "{e}");
+    assert_eq!(
+        repo.move_task("PLUG-1", "  review ").await.unwrap().stage,
+        "Review"
+    );
+}

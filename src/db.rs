@@ -35,7 +35,13 @@ pub fn resolve_path() -> Result<PathBuf> {
 /// When neither value is usable.
 pub fn path_from(db_env: Option<OsString>, local_app_data: Option<OsString>) -> Result<PathBuf> {
     if let Some(p) = db_env.filter(|p| !p.is_empty()) {
-        return Ok(PathBuf::from(p));
+        let p = PathBuf::from(p);
+        // A relative path would depend on the launching program's working folder, which can
+        // be inside a repository.
+        if !p.is_absolute() {
+            return Err(Error::Path(format!("{DB_ENV} must be an absolute path")));
+        }
+        return Ok(p);
     }
     local_app_data
         .filter(|p| !p.is_empty())
@@ -67,7 +73,7 @@ pub async fn open(path: &Path) -> Result<SqlitePool> {
     // exclusive lock SQLite does not wait for) and on creating the tables (sqlx's SQLite
     // migrator takes no lock). A cross-process lock file serialises the whole first open.
     // Once the file is in WAL mode (it stays so), later connections never need that lock.
-    let lock = lock_file(path).await?;
+    let lock = lock_file(path, BUSY_TIMEOUT).await?;
     let opened = async {
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
@@ -81,23 +87,38 @@ pub async fn open(path: &Path) -> Result<SqlitePool> {
     opened
 }
 
-/// Takes an exclusive lock on `<db>.open-lock`, waiting for any other process holding it.
-async fn lock_file(db: &Path) -> Result<File> {
+/// Takes an exclusive lock on `<db>.open-lock`, waiting up to `wait` for another process that
+/// holds it, so a stuck process makes this one fail with a message instead of hanging.
+async fn lock_file(db: &Path, wait: Duration) -> Result<File> {
     let mut lock_path = db.as_os_str().to_owned();
     lock_path.push(".open-lock");
-    let lock_path = PathBuf::from(lock_path);
-    tokio::task::spawn_blocking(move || -> std::io::Result<File> {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&lock_path)?;
-        file.lock()?;
-        Ok(file)
-    })
-    .await
-    .map_err(|e| Error::Path(format!("database lock task failed: {e}")))?
-    .map_err(|e| Error::Path(format!("cannot lock the database for opening: {e}")))
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(PathBuf::from(lock_path))
+        .map_err(|e| Error::Path(format!("cannot create the database lock file: {e}")))?;
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(Error::Path(
+                    "the database is being opened by another PhaseBoard process that did not \
+                     finish; close it and try again"
+                        .into(),
+                ));
+            }
+            Err(std::fs::TryLockError::Error(e)) => {
+                return Err(Error::Path(format!(
+                    "cannot lock the database for opening: {e}"
+                )));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -106,8 +127,32 @@ mod tests {
 
     #[test]
     fn env_override_wins() {
-        let p = path_from(Some("C:\\tmp\\x.db".into()), Some("C:\\L".into())).unwrap();
-        assert_eq!(p, PathBuf::from("C:\\tmp\\x.db"));
+        let db = std::env::temp_dir().join("x.db");
+        let p = path_from(Some(db.clone().into()), Some("C:\\L".into())).unwrap();
+        assert_eq!(p, db);
+    }
+
+    #[test]
+    fn relative_env_override_is_refused() {
+        for rel in ["x.db", "data\\x.db", ".\\x.db"] {
+            assert!(
+                path_from(Some(rel.into()), Some("C:\\L".into())).is_err(),
+                "{rel}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn open_lock_gives_up_instead_of_hanging() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("t.db");
+        let held = lock_file(&db, Duration::from_secs(1)).await.unwrap();
+        let start = std::time::Instant::now();
+        let second = lock_file(&db, Duration::from_millis(200)).await;
+        assert!(matches!(second, Err(Error::Path(_))), "{second:?}");
+        assert!(start.elapsed() < Duration::from_secs(2));
+        drop(held);
+        lock_file(&db, Duration::from_millis(200)).await.unwrap();
     }
 
     #[test]

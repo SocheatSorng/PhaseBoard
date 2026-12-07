@@ -22,11 +22,32 @@ use crate::repo::{
 /// What a tool returns on failure: a message for Claude, shown as a tool error.
 type ToolResult<T> = Result<Json<T>, String>;
 
+/// Newest activity rows `get_task` returns.
+pub const ACTIVITY_LIMIT: usize = 50;
+/// Characters of each description `list_tasks` returns (`get_task` gives the full text).
+pub const LIST_DESCRIPTION_MAX: usize = 300;
+
+/// The message a tool error carries. Request errors say what was wrong; system errors (SQLite,
+/// files) go to stderr in full and reach the client only as a generic message, so schema
+/// details and paths stay out of the model's context.
 fn fail(e: &Error) -> String {
-    if !e.is_user_error() {
+    if e.is_user_error() {
+        e.to_string()
+    } else {
         eprintln!("phaseboard mcp: {e}");
+        "internal error in PhaseBoard; details are in the MCP server log".to_string()
     }
-    e.to_string()
+}
+
+/// Cuts a description to `max` characters for list views.
+fn preview(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_string()
+    } else {
+        let mut cut: String = text.chars().take(max).collect();
+        cut.push_str("... (cut; get_task has the full text)");
+        cut
+    }
 }
 
 fn ok<T>(r: crate::error::Result<T>) -> ToolResult<T> {
@@ -212,8 +233,11 @@ pub struct TaskList {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct TaskDetail {
     pub task: Task,
-    /// Every change to the task, oldest first, with who made it (web or mcp).
+    /// The newest changes to the task (at most 50), oldest first, with who made each one
+    /// (web or mcp).
     pub activity: Vec<Activity>,
+    /// How many activity rows the task has in all.
+    pub activity_total: usize,
 }
 
 // ---------- the server ----------
@@ -378,7 +402,12 @@ impl PhaseBoardMcp {
                 },
             )
             .await
-            .map(|tasks| TaskList { tasks }))
+            .map(|mut tasks| {
+                for t in &mut tasks {
+                    t.description = preview(&t.description, LIST_DESCRIPTION_MAX);
+                }
+                TaskList { tasks }
+            }))
     }
 
     #[tool(
@@ -387,12 +416,18 @@ impl PhaseBoardMcp {
     )]
     async fn get_task(&self, Parameters(p): Parameters<TaskKeyInput>) -> ToolResult<TaskDetail> {
         let task = self.repo.get_task(&p.key).await.map_err(|e| fail(&e))?;
-        let activity = self
+        let mut activity = self
             .repo
             .task_activity(&task.key)
             .await
             .map_err(|e| fail(&e))?;
-        Ok(Json(TaskDetail { task, activity }))
+        let activity_total = activity.len();
+        activity.drain(..activity_total.saturating_sub(ACTIVITY_LIMIT));
+        Ok(Json(TaskDetail {
+            task,
+            activity,
+            activity_total,
+        }))
     }
 
     #[tool(
@@ -497,6 +532,23 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_errors_are_not_passed_to_the_client() {
+        let db = Error::Db(sqlx::Error::Protocol(
+            "UNIQUE constraint failed: task.number".into(),
+        ));
+        assert!(!fail(&db).contains("UNIQUE"));
+        let user = Error::Invalid("title must not be empty".into());
+        assert_eq!(fail(&user), "title must not be empty");
+    }
+
+    #[test]
+    fn previews_cut_long_descriptions() {
+        assert_eq!(preview("short", 10), "short");
+        let p = preview(&"é".repeat(1000), 300);
+        assert!(p.starts_with(&"é".repeat(300)) && p.contains("get_task"));
+    }
 
     #[test]
     fn clearable_rules() {

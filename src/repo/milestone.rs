@@ -135,7 +135,7 @@ impl Repo {
 
         let mut changes = Changes::default();
         changes.note("name", &old.name, &name);
-        changes.note("description", &old.description, &description);
+        changes.note_text("description", &old.description, &description);
         changes.note("due_date", &old.due_date, &due_date);
         changes.note("archived", &old.archived, &archived);
         if changes.is_empty() {

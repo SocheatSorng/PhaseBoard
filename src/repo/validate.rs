@@ -10,6 +10,34 @@ pub const TITLE_MAX: usize = 300;
 pub const DESCRIPTION_MAX: usize = 20_000;
 pub const TAG_MAX: usize = 40;
 pub const TAGS_MAX: usize = 20;
+/// How much of a bad input an error message repeats.
+const ECHO_MAX: usize = 40;
+
+/// The input as shown in an error message: quoted, and cut short so a huge or injected value
+/// is not echoed back in full.
+pub(crate) fn shown(raw: &str) -> String {
+    if raw.chars().count() <= ECHO_MAX {
+        format!("{raw:?}")
+    } else {
+        let head: String = raw.chars().take(ECHO_MAX).collect();
+        format!("{head:?}...")
+    }
+}
+
+/// Characters that are invisible or reorder text: bidi controls, zero-width characters,
+/// line/paragraph separators, soft hyphen, BOM. They let two different values look the same,
+/// or make text display differently from what it is.
+fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
 
 /// A project key: 2 to 10 letters or digits, starting with a letter. Returned upper-case.
 ///
@@ -26,7 +54,8 @@ pub fn project_key(raw: &str) -> Result<String> {
         Ok(key)
     } else {
         Err(Error::Invalid(format!(
-            "project key must be {KEY_MIN} to {KEY_MAX} letters or digits, starting with a letter (got {raw:?})"
+            "project key must be {KEY_MIN} to {KEY_MAX} letters or digits, starting with a letter (got {})",
+            shown(raw)
         )))
     }
 }
@@ -38,7 +67,8 @@ pub fn project_key(raw: &str) -> Result<String> {
 pub fn task_key(raw: &str) -> Result<(String, i64)> {
     let bad = || {
         Error::Invalid(format!(
-            "task key must look like PLUG-12 (project key, dash, number); got {raw:?}"
+            "task key must look like PLUG-12 (project key, dash, number); got {}",
+            shown(raw)
         ))
     };
     let (key, number) = raw.trim().rsplit_once('-').ok_or_else(bad)?;
@@ -68,9 +98,9 @@ pub fn line(field: &str, raw: &str, max: usize) -> Result<String> {
             "{field} must be at most {max} characters"
         )));
     }
-    if v.chars().any(char::is_control) {
+    if v.chars().any(|c| c.is_control() || is_invisible(c)) {
         return Err(Error::Invalid(format!(
-            "{field} must be one line without control characters"
+            "{field} must be one line without control or invisible characters"
         )));
     }
     Ok(v.to_string())
@@ -89,13 +119,18 @@ pub fn text(field: &str, raw: &str, max: usize) -> Result<String> {
     }
     if raw
         .chars()
-        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        .any(|c| (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || is_invisible(c))
     {
         return Err(Error::Invalid(format!(
-            "{field} must not contain control characters"
+            "{field} must not contain control or invisible characters"
         )));
     }
-    Ok(raw.trim_end().to_string())
+    // One line-ending style, so a bare CR cannot hide text from a Markdown renderer.
+    Ok(raw
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .trim_end()
+        .to_string())
 }
 
 /// A calendar date `YYYY-MM-DD`.
@@ -106,7 +141,8 @@ pub fn date(field: &str, raw: &str) -> Result<String> {
     let value = raw.trim();
     let bad = || {
         Error::Invalid(format!(
-            "{field} must be a date like 2026-12-31 (got {raw:?})"
+            "{field} must be a date like 2026-12-31 (got {})",
+            shown(raw)
         ))
     };
     let bytes = value.as_bytes();
@@ -144,6 +180,11 @@ pub fn date(field: &str, raw: &str) -> Result<String> {
 /// # Errors
 /// When the input breaks the rule; the message says what is allowed.
 pub fn tags(raw: &[String]) -> Result<Vec<String>> {
+    let too_many = || Error::Invalid(format!("a task can have at most {TAGS_MAX} tags"));
+    // Bound the work before looking at each tag (duplicates aside, more than this fails anyway).
+    if raw.len() > TAGS_MAX * 4 {
+        return Err(too_many());
+    }
     let mut out: Vec<String> = Vec::new();
     for t in raw {
         let t = line("tag", t, TAG_MAX)?;
@@ -152,9 +193,7 @@ pub fn tags(raw: &[String]) -> Result<Vec<String>> {
         }
     }
     if out.len() > TAGS_MAX {
-        return Err(Error::Invalid(format!(
-            "a task can have at most {TAGS_MAX} tags"
-        )));
+        return Err(too_many());
     }
     Ok(out)
 }
@@ -225,5 +264,48 @@ mod tests {
         assert_eq!(t, ["ui", "db"]);
         let many: Vec<String> = (0..=TAGS_MAX).map(|i| format!("t{i}")).collect();
         assert!(tags(&many).is_err());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn invisible_and_bidi_characters_are_refused() {
+        for c in [
+            '\u{202E}', '\u{202A}', '\u{2066}', '\u{2069}', '\u{200B}', '\u{200F}', '\u{FEFF}',
+            '\u{2028}', '\u{2029}', '\u{00AD}', '\u{2060}',
+        ] {
+            let s = format!("a{c}b");
+            assert!(line("title", &s, 100).is_err(), "line {c:?}");
+            assert!(text("description", &s, 100).is_err(), "text {c:?}");
+            assert!(tags(std::slice::from_ref(&s)).is_err(), "tag {c:?}");
+        }
+        assert!(line("title", "Café ünïcode 日本", 100).is_ok());
+    }
+
+    #[test]
+    fn carriage_returns_are_normalised() {
+        assert_eq!(text("d", "a\r\nb\rc", 100).unwrap(), "a\nb\nc");
+    }
+
+    #[test]
+    fn huge_tag_lists_fail_fast() {
+        let many: Vec<String> = (0..100_000).map(|i| format!("t{i}")).collect();
+        let start = std::time::Instant::now();
+        assert!(tags(&many).is_err());
+        assert!(start.elapsed() < std::time::Duration::from_millis(200));
+    }
+
+    #[test]
+    fn errors_do_not_echo_long_input() {
+        let long = "K".repeat(10_000);
+        let Err(e) = project_key(&long) else { panic!() };
+        assert!(e.to_string().len() < 200, "{e}");
+        let Err(e) = task_key(&long) else { panic!() };
+        assert!(e.to_string().len() < 200, "{e}");
+        let Err(e) = date("due", &long) else { panic!() };
+        assert!(e.to_string().len() < 200, "{e}");
     }
 }

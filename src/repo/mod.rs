@@ -196,6 +196,21 @@ impl Changes {
         }
     }
 
+    /// For long texts (descriptions): records that it changed and the lengths, not the text,
+    /// so the activity log stays small however often a description is edited.
+    fn note_text(&mut self, field: &str, from: &str, to: &str) {
+        if from != to {
+            self.0.insert(
+                field.to_string(),
+                serde_json::json!({
+                    "changed": true,
+                    "from_len": from.chars().count(),
+                    "to_len": to.chars().count(),
+                }),
+            );
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

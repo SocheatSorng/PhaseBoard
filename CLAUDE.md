@@ -24,6 +24,14 @@ Spec and phases: `docs/spec.md`. One plan per phase: `docs/phaseN-plan.md`.
 - Every write goes through the repository layer and records an `activity` row in the same
   transaction.
 - Schema changes are new migrations, never edits to old ones.
+- Write transactions start with `BEGIN IMMEDIATE` (`Repo::write_tx`); a deferred `BEGIN`
+  fails with `database is locked` under concurrent writers. `tests/safety.rs` enforces it.
+- SQL is always a `&'static str` (`concat!` of literals and the `now_sql!` / `*_select!`
+  macros); never `format!` SQL or use `AssertSqlSafe`.
+- Tests point the app at a temp file with `PHASEBOARD_DB`; `phaseboard mcp` in tests always
+  gets it set.
+- `build.ps1` in Windows PowerShell 5.1: don't redirect its output (`*>`, `2>&1`) in the same
+  session (cargo's stderr then stops the script); run it as a child `powershell -File`.
 - No absolute personal paths or personal details in tracked files.
 - No `unsafe`. No `unwrap`/`expect` outside tests.
 - Pin GitHub Actions to full commit SHAs with a version comment.

@@ -304,3 +304,41 @@ async fn two_mcp_processes_share_one_new_database() {
         .unwrap();
     assert_eq!(mcp_rows, 1 + 2 * i64::try_from(total).unwrap());
 }
+
+#[tokio::test]
+async fn responses_stay_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Client::spawn(&dir.path().join("t.db"));
+    c.initialize().await;
+    c.tool("create_project", json!({"key": "BIG", "name": "Big"}))
+        .await
+        .unwrap();
+    c.tool(
+        "create_task",
+        json!({"project_key": "BIG", "title": "t", "description": "d".repeat(5000)}),
+    )
+    .await
+    .unwrap();
+    for i in 0..60 {
+        c.tool(
+            "update_task",
+            json!({"key": "BIG-1", "title": format!("t{i}")}),
+        )
+        .await
+        .unwrap();
+    }
+    let detail = c.tool("get_task", json!({"key": "BIG-1"})).await.unwrap();
+    assert_eq!(detail["activity_total"], 61);
+    let activity = detail["activity"].as_array().unwrap();
+    assert_eq!(activity.len(), 50);
+    assert_eq!(activity.last().unwrap()["detail"]["title"]["to"], "t59");
+    assert_eq!(detail["task"]["description"].as_str().unwrap().len(), 5000);
+
+    let list = c
+        .tool("list_tasks", json!({"project_key": "BIG"}))
+        .await
+        .unwrap();
+    let d = list["tasks"][0]["description"].as_str().unwrap();
+    assert!(d.len() < 400 && d.contains("get_task"), "{}", d.len());
+    c.close().await;
+}
