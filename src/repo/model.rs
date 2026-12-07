@@ -12,6 +12,8 @@ pub struct Project {
     pub name: String,
     pub description: String,
     pub archived: bool,
+    /// Edit counter: goes up by one on every change.
+    pub version: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -46,6 +48,8 @@ pub struct Milestone {
     pub due_date: Option<String>,
     pub position: i64,
     pub archived: bool,
+    /// Edit counter: goes up by one on every change.
+    pub version: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -112,6 +116,8 @@ pub struct Task {
     pub tags: Vec<String>,
     pub position: i64,
     pub archived: bool,
+    /// Edit counter: goes up by one on every change.
+    pub version: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -143,6 +149,9 @@ pub struct ProjectPatch {
     pub name: Option<String>,
     pub description: Option<String>,
     pub archived: Option<bool>,
+    /// The `version` the change was based on (an edit form's hidden field). When set and the
+    /// project changed since, the update fails with `Error::Changed` and saves nothing.
+    pub expected_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -159,6 +168,8 @@ pub struct MilestonePatch {
     pub description: Option<String>,
     pub due_date: Option<Option<String>>,
     pub archived: Option<bool>,
+    /// As in [`ProjectPatch::expected_version`].
+    pub expected_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -178,12 +189,31 @@ pub struct NewTask {
 #[derive(Debug, Clone, Default)]
 pub struct TaskPatch {
     pub title: Option<String>,
+    /// Stage name (any case); the task goes to the bottom of it, logged as `task.moved`.
+    pub stage: Option<String>,
     pub description: Option<String>,
     pub milestone_id: Option<Option<i64>>,
     pub priority: Option<Priority>,
     pub due_date: Option<Option<String>>,
     pub tags: Option<Vec<String>>,
     pub archived: Option<bool>,
+    /// As in [`ProjectPatch::expected_version`].
+    pub expected_version: Option<i64>,
+}
+
+impl TaskPatch {
+    /// True when the patch changes nothing (the version alone is not a change).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.stage.is_none()
+            && self.description.is_none()
+            && self.milestone_id.is_none()
+            && self.priority.is_none()
+            && self.due_date.is_none()
+            && self.tags.is_none()
+            && self.archived.is_none()
+    }
 }
 
 /// Which tasks to list.

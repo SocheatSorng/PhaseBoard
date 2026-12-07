@@ -15,6 +15,10 @@ pub enum Error {
     /// The input clashes with existing data (duplicate key, ...).
     #[error("{0}")]
     Conflict(String),
+    /// The thing was changed by someone else (Claude over MCP, another tab) since the form or
+    /// board was loaded; nothing was saved. Names what changed, e.g. "task PLUG-3".
+    #[error("{0} changed since you opened it")]
+    Changed(String),
     /// The database path could not be worked out or created.
     #[error("{0}")]
     Path(String),
@@ -30,7 +34,7 @@ impl Error {
     pub fn is_user_error(&self) -> bool {
         matches!(
             self,
-            Self::Invalid(_) | Self::NotFound(_) | Self::Conflict(_)
+            Self::Invalid(_) | Self::NotFound(_) | Self::Conflict(_) | Self::Changed(_)
         )
     }
 }

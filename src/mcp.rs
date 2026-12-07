@@ -307,6 +307,7 @@ impl PhaseBoardMcp {
                     name: p.name,
                     description: p.description,
                     archived: p.archived,
+                    ..ProjectPatch::default()
                 },
             )
             .await)
@@ -381,6 +382,7 @@ impl PhaseBoardMcp {
                     description: p.description,
                     due_date,
                     archived: p.archived,
+                    ..MilestonePatch::default()
                 },
             )
             .await)
@@ -471,6 +473,7 @@ impl PhaseBoardMcp {
                     due_date,
                     tags: p.tags,
                     archived: p.archived,
+                    ..TaskPatch::default()
                 },
             )
             .await)

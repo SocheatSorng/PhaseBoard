@@ -13,7 +13,7 @@ macro_rules! task_select {
     () => {
         "SELECT t.id, p.key AS project_key, t.number, t.title, t.description,
                 s.name AS stage, s.is_done AS done, t.milestone_id, m.name AS milestone,
-                t.priority, t.due_date, t.position, t.archived, t.created_at, t.updated_at
+                t.priority, t.due_date, t.position, t.archived, t.version, t.created_at, t.updated_at
          FROM task t
          JOIN project p ON p.id = t.project_id
          JOIN stage s ON s.id = t.stage_id
@@ -36,6 +36,7 @@ struct TaskRow {
     due_date: Option<String>,
     position: i64,
     archived: bool,
+    version: i64,
     created_at: String,
     updated_at: String,
 }
@@ -57,6 +58,7 @@ impl TaskRow {
             tags,
             position: self.position,
             archived: self.archived,
+            version: self.version,
             created_at: self.created_at,
             updated_at: self.updated_at,
         })
@@ -209,19 +211,15 @@ impl Repo {
         fetch_task(&mut conn, &key, number).await
     }
 
-    /// Changes a task's fields (not its stage: see [`Repo::move_task`]).
+    /// Changes a task's fields and, with `patch.stage`, its stage (to the bottom of that
+    /// column), in one transaction. A stage change is logged as `task.moved`, the other fields
+    /// as `task.updated`.
     ///
     /// # Errors
-    /// Unknown task, invalid values, milestone from another project, or nothing to change.
+    /// Unknown task or stage, invalid values, milestone from another project, nothing to
+    /// change, or [`Error::Changed`] when `patch.expected_version` is stale.
     pub async fn update_task(&self, task_key: &str, patch: TaskPatch) -> Result<Task> {
-        if patch.title.is_none()
-            && patch.description.is_none()
-            && patch.milestone_id.is_none()
-            && patch.priority.is_none()
-            && patch.due_date.is_none()
-            && patch.tags.is_none()
-            && patch.archived.is_none()
-        {
+        if patch.is_empty() {
             return Err(Error::Invalid("give at least one field to change".into()));
         }
         let (key, number) = validate::task_key(task_key)?;
@@ -241,9 +239,17 @@ impl Repo {
 
         let mut tx = self.write_tx().await?;
         let old = fetch_task(&mut tx, &key, number).await?;
+        super::check_version(patch.expected_version, old.version, || {
+            format!("task {key}-{number}")
+        })?;
         let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
         self.ensure_active_project(&mut tx, project_id, &key)
             .await?;
+        let new_stage = match patch.stage.as_deref() {
+            Some(name) => Some(resolve_stage(&mut tx, project_id, &key, name).await?)
+                .filter(|s| s.name != old.stage),
+            None => None,
+        };
         if let Some(Some(mid)) = patch.milestone_id
             && Some(mid) != old.milestone_id
         {
@@ -264,46 +270,48 @@ impl Repo {
         changes.note("due_date", &old.due_date, &due_date);
         changes.note("archived", &old.archived, &archived);
         if let Some(new_tags) = &tags {
-            let mut sorted = new_tags.clone();
-            // ASCII-only case folding, the same as the tag dedupe and SQLite's NOCASE.
-            sorted.sort_by_key(|t| t.to_ascii_lowercase());
-            let lower = |v: &[String]| {
-                let mut v: Vec<String> = v.iter().map(|t| t.to_ascii_lowercase()).collect();
-                v.sort();
-                v
-            };
-            if lower(&sorted) != lower(&old.tags) {
-                changes.note("tags", &old.tags, &sorted);
-            }
+            note_tags(&mut changes, &old.tags, new_tags);
         }
-        if changes.is_empty() {
+        if changes.is_empty() && new_stage.is_none() {
             return Ok(old);
-        }
-        sqlx::query(concat!(
-            "UPDATE task SET title = ?, description = ?, milestone_id = ?, priority = ?,
-                 due_date = ?, archived = ?, updated_at = ",
-            now_sql!(),
-            " WHERE id = ?"
-        ))
-        .bind(&title)
-        .bind(&description)
-        .bind(milestone_id)
-        .bind(priority.as_str())
-        .bind(&due_date)
-        .bind(archived)
-        .bind(task_id)
-        .execute(&mut *tx)
-        .await?;
-        if let Some(new_tags) = &tags {
-            set_tags(&mut tx, project_id, task_id, new_tags).await?;
         }
         let target = Target {
             project: project_id,
             milestone: milestone_id,
             task: Some(task_id),
         };
-        self.log(&mut tx, target, "task.updated", &changes.into_value())
+        if let Some(stage) = &new_stage {
+            to_bottom_of(&mut tx, task_id, stage.id).await?;
+            self.log(
+                &mut tx,
+                target,
+                "task.moved",
+                &json!({ "from": old.stage, "to": stage.name }),
+            )
             .await?;
+        }
+        if !changes.is_empty() {
+            sqlx::query(concat!(
+                "UPDATE task SET title = ?, description = ?, milestone_id = ?, priority = ?,
+                     due_date = ?, archived = ?, version = version + 1, updated_at = ",
+                now_sql!(),
+                " WHERE id = ?"
+            ))
+            .bind(&title)
+            .bind(&description)
+            .bind(milestone_id)
+            .bind(priority.as_str())
+            .bind(&due_date)
+            .bind(archived)
+            .bind(task_id)
+            .execute(&mut *tx)
+            .await?;
+            if let Some(new_tags) = &tags {
+                set_tags(&mut tx, project_id, task_id, new_tags).await?;
+            }
+            self.log(&mut tx, target, "task.updated", &changes.into_value())
+                .await?;
+        }
         let task = fetch_task(&mut tx, &key, number).await?;
         tx.commit().await?;
         Ok(task)
@@ -325,18 +333,7 @@ impl Repo {
         if target_stage.name == old.stage {
             return Ok(old);
         }
-        sqlx::query(concat!(
-            "UPDATE task SET stage_id = ?,
-                 position = (SELECT COALESCE(MAX(position), 0) + 1 FROM task WHERE stage_id = ?),
-                 updated_at = ",
-            now_sql!(),
-            " WHERE id = ?"
-        ))
-        .bind(target_stage.id)
-        .bind(target_stage.id)
-        .bind(task_id)
-        .execute(&mut *tx)
-        .await?;
+        to_bottom_of(&mut tx, task_id, target_stage.id).await?;
         let target = Target {
             project: project_id,
             milestone: old.milestone_id,
@@ -353,6 +350,172 @@ impl Repo {
         tx.commit().await?;
         Ok(task)
     }
+
+    /// Drag-and-drop: puts a task into `stage` just above the card `before` (a task key), or
+    /// at the bottom when `before` is `None`, and renumbers the columns it left and entered
+    /// (positions 1, 2, 3, ...) in the same transaction. Placing by a neighbour's key, not an
+    /// index, stays right when the browser's board is a few seconds old; when the neighbour
+    /// is no longer in that column, nothing is saved. Logged as `task.moved` (another stage)
+    /// or `task.reordered` (same stage); a placement that changes nothing is not logged.
+    ///
+    /// # Errors
+    /// Unknown or archived task, unknown stage, a neighbour from another project or unknown,
+    /// an archived project, or [`Error::Changed`] when the neighbour moved meanwhile.
+    pub async fn place_task(
+        &self,
+        task_key: &str,
+        stage: &str,
+        before: Option<&str>,
+    ) -> Result<Task> {
+        let (key, number) = validate::task_key(task_key)?;
+        let before = before.map(validate::task_key).transpose()?;
+        let mut tx = self.write_tx().await?;
+        let old = fetch_task(&mut tx, &key, number).await?;
+        let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
+        self.ensure_active_project(&mut tx, project_id, &key)
+            .await?;
+        if old.archived {
+            return Err(Error::Invalid(format!(
+                "task {key}-{number} is archived; unarchive it first"
+            )));
+        }
+        let target_stage = resolve_stage(&mut tx, project_id, &key, stage).await?;
+        let before_id = match &before {
+            None => None,
+            Some((bkey, bnum)) if *bkey == key && *bnum == number => return Ok(old),
+            Some((bkey, bnum)) => {
+                if *bkey != key {
+                    return Err(Error::Invalid(format!(
+                        "task {bkey}-{bnum} is not in project {key}"
+                    )));
+                }
+                let row: Option<(i64, i64, bool)> = sqlx::query_as(
+                    "SELECT id, stage_id, archived FROM task WHERE project_id = ? AND number = ?",
+                )
+                .bind(project_id)
+                .bind(bnum)
+                .fetch_optional(&mut *tx)
+                .await?;
+                match row {
+                    None => return Err(Error::NotFound(format!("task {bkey}-{bnum}"))),
+                    Some((id, stage_id, false)) if stage_id == target_stage.id => Some(id),
+                    Some(_) => return Err(Error::Changed("the board".into())),
+                }
+            }
+        };
+        let current = column_ids(&mut tx, target_stage.id).await?;
+        let mut order: Vec<i64> = current
+            .iter()
+            .copied()
+            .filter(|&id| id != task_id)
+            .collect();
+        let at = before_id
+            .and_then(|b| order.iter().position(|&id| id == b))
+            .unwrap_or(order.len());
+        order.insert(at, task_id);
+        let same_stage = target_stage.name == old.stage;
+        if same_stage && order == current {
+            return Ok(old);
+        }
+        if same_stage {
+            sqlx::query(concat!(
+                "UPDATE task SET version = version + 1, updated_at = ",
+                now_sql!(),
+                " WHERE id = ?"
+            ))
+            .bind(task_id)
+            .execute(&mut *tx)
+            .await?;
+        } else {
+            to_bottom_of(&mut tx, task_id, target_stage.id).await?;
+            let old_stage: i64 =
+                sqlx::query_scalar("SELECT id FROM stage WHERE project_id = ? AND name = ?")
+                    .bind(project_id)
+                    .bind(&old.stage)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            let left = column_ids(&mut tx, old_stage).await?;
+            renumber(&mut tx, &left).await?;
+        }
+        renumber(&mut tx, &order).await?;
+        let before_key = before.map(|(k, n)| format!("{k}-{n}"));
+        let (kind, detail) = if same_stage {
+            (
+                "task.reordered",
+                json!({ "stage": target_stage.name, "before": before_key }),
+            )
+        } else {
+            (
+                "task.moved",
+                json!({ "from": old.stage, "to": target_stage.name, "before": before_key }),
+            )
+        };
+        let target = Target {
+            project: project_id,
+            milestone: old.milestone_id,
+            task: Some(task_id),
+        };
+        self.log(&mut tx, target, kind, &detail).await?;
+        let task = fetch_task(&mut tx, &key, number).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+}
+
+/// Notes a tag-list change, ignoring order and (ASCII) case, the same as the tag dedupe and
+/// SQLite's NOCASE.
+fn note_tags(changes: &mut Changes, old: &[String], new: &[String]) {
+    let mut sorted = new.to_vec();
+    sorted.sort_by_key(|t| t.to_ascii_lowercase());
+    let lower = |v: &[String]| {
+        let mut v: Vec<String> = v.iter().map(|t| t.to_ascii_lowercase()).collect();
+        v.sort();
+        v
+    };
+    if lower(&sorted) != lower(old) {
+        changes.note("tags", &old, &sorted.as_slice());
+    }
+}
+
+/// Moves a task to the bottom of another stage and marks it changed.
+async fn to_bottom_of(conn: &mut SqliteConnection, task_id: i64, stage_id: i64) -> Result<()> {
+    sqlx::query(concat!(
+        "UPDATE task SET stage_id = ?,
+             position = (SELECT COALESCE(MAX(position), 0) + 1 FROM task WHERE stage_id = ?),
+             version = version + 1, updated_at = ",
+        now_sql!(),
+        " WHERE id = ?"
+    ))
+    .bind(stage_id)
+    .bind(stage_id)
+    .bind(task_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The ids of a stage's tasks (archived ones too: they keep their place), in board order.
+async fn column_ids(conn: &mut SqliteConnection, stage_id: i64) -> Result<Vec<i64>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM task WHERE stage_id = ? ORDER BY position, id")
+            .bind(stage_id)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// Gives a column the positions 1, 2, 3, ... in the order given. Only rows whose position
+/// changes are written.
+async fn renumber(conn: &mut SqliteConnection, order: &[i64]) -> Result<()> {
+    for (position, id) in (1_i64..).zip(order) {
+        sqlx::query("UPDATE task SET position = ? WHERE id = ? AND position != ?")
+            .bind(position)
+            .bind(id)
+            .bind(position)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 async fn fetch_task(conn: &mut SqliteConnection, key: &str, number: i64) -> Result<Task> {

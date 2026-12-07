@@ -10,7 +10,7 @@ use crate::repo::model::{Milestone, MilestonePatch, NewMilestone};
 macro_rules! milestone_select {
     () => {
         "SELECT m.id, p.key AS project_key, m.name, m.description,
-                m.due_date, m.position, m.archived, m.created_at, m.updated_at
+                m.due_date, m.position, m.archived, m.version, m.created_at, m.updated_at
          FROM milestone m JOIN project p ON p.id = m.project_id"
     };
 }
@@ -124,6 +124,9 @@ impl Repo {
 
         let mut tx = self.write_tx().await?;
         let old = fetch_milestone(&mut tx, id).await?;
+        super::check_version(patch.expected_version, old.version, || {
+            format!("milestone {id}")
+        })?;
         let project_id: i64 = sqlx::query_scalar("SELECT project_id FROM milestone WHERE id = ?")
             .bind(id)
             .fetch_one(&mut *tx)
@@ -145,7 +148,7 @@ impl Repo {
         }
         sqlx::query(concat!(
             "UPDATE milestone SET name = ?, description = ?, due_date = ?, archived = ?,
-                 updated_at = ",
+                 version = version + 1, updated_at = ",
             now_sql!(),
             " WHERE id = ?"
         ))

@@ -23,8 +23,8 @@ every write route.
 2. **Editing happens on pages, with plain forms.** The task page gets an Edit form, each board
    a New task form, plus project and milestone forms. They work without JavaScript; after a
    save you are redirected back (`303`, POST-redirect-GET).
-3. **Conflicts are refused, never overwritten.** An edit form carries the version
-   (`updated_at`) it was opened at. If the task, milestone or project changed since (Claude
+3. **Conflicts are refused, never overwritten.** An edit form carries the version it was
+   opened at (a `version` counter, see below). If the task, milestone or project changed since (Claude
    over MCP, or another tab), the save is refused with `409` and the form is shown again with
    your input, the current values and "This task changed since you opened it."
 
@@ -44,8 +44,11 @@ every write route.
   program can bind 7878 next to PhaseBoard (from the phase 2 review).
 - **Repository changes** (MCP keeps working the same):
   - `TaskPatch` gets `stage` (so one edit can change the stage, in one transaction) and an
-    `expected_updated_at` check that returns `Conflict`. Same check for projects and
-    milestones.
+    `expected_version` check that returns `Error::Changed`. Same check for projects and
+    milestones. The version is a new `version` column (migration `0002_versions.sql`),
+    bumped by every update: `updated_at` was the first idea, but its millisecond resolution
+    let a stale edit through when two writes fell in the same millisecond (found by the
+    slice 2 tests).
   - New `place_task(key, stage, before: Option<task key>)`: moves a task into a stage before
     another card (or at the bottom) and renumbers that column's positions in the same
     transaction. Logged as `task.moved` (other stage) or `task.reordered` (same stage).
@@ -112,5 +115,5 @@ say so).
 | --- | --- | --- |
 | A write route skips the CSRF check | High | Check lives in the guard before routing; a test forges a request to every `POST` route in `ROUTES` |
 | Refresh swaps the board mid-drag and loses the drop | Medium | Refresh pauses during a drag; the drop response replaces the board |
-| Your edit overwrites Claude's | Medium | `updated_at` version check, `409` with both values shown |
+| Your edit overwrites Claude's | Medium | `version` check, `409` with both values shown |
 | Reorder races with an MCP move | Low | `BEGIN IMMEDIATE` write lock; positions renumbered inside the transaction; placement by neighbour key |

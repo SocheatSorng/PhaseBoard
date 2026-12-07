@@ -174,6 +174,15 @@ impl Repo {
     }
 }
 
+/// Refuses a write based on an old version: `expected` is the `version` the caller saw (an
+/// edit form's hidden field), `current` the one in the database now.
+fn check_version(expected: Option<i64>, current: i64, what: impl FnOnce() -> String) -> Result<()> {
+    match expected {
+        Some(e) if e != current => Err(Error::Changed(what())),
+        _ => Ok(()),
+    }
+}
+
 /// What an activity row is about.
 #[derive(Debug, Clone, Copy, Default)]
 struct Target {

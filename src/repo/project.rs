@@ -9,7 +9,7 @@ use crate::repo::model::{NewProject, Project, ProjectPatch, ProjectSummary, Stag
 
 macro_rules! project_select {
     () => {
-        "SELECT key, name, description, archived, created_at, updated_at FROM project"
+        "SELECT key, name, description, archived, version, created_at, updated_at FROM project"
     };
 }
 
@@ -136,6 +136,9 @@ impl Repo {
         let mut tx = self.write_tx().await?;
         let (project_id, key) = self.project_id(&mut *tx, key).await?;
         let old = fetch_project(&mut tx, &key).await?;
+        super::check_version(patch.expected_version, old.version, || {
+            format!("project {key}")
+        })?;
         let name = name.unwrap_or_else(|| old.name.clone());
         let description = description.unwrap_or_else(|| old.description.clone());
         let archived = patch.archived.unwrap_or(old.archived);
@@ -148,7 +151,7 @@ impl Repo {
             return Ok(old);
         }
         sqlx::query(concat!(
-            "UPDATE project SET name = ?, description = ?, archived = ?, updated_at = ",
+            "UPDATE project SET name = ?, description = ?, archived = ?, version = version + 1, updated_at = ",
             now_sql!(),
             " WHERE id = ?"
         ))
