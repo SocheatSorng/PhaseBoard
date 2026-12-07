@@ -5,6 +5,7 @@
 {% block content %}
 <div class="page-head">
   <h1><span class="project-key">{{ project.key }}</span> {{ project.name }}</h1>
+  {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/new">New task</a>{% endif %}
   {% if !milestones.is_empty() %}
   <form class="filter" method="get" action="/p/{{ project.key }}">
     <label for="milestone">Milestone</label>

@@ -47,14 +47,16 @@ http://127.0.0.1:7878/ in your browser. If the port is taken (PhaseBoard is alre
 running), it says so and exits. The board refreshes itself every 5 seconds while its tab is
 visible, so what Claude changes over MCP shows up without reloading.
 
-| Page | What it shows |
-| ---- | ------------- |
-| `/` | Projects with open/done task counts; `?archived=1` shows archived ones |
-| `/p/{KEY}` | Board: a column per stage; `?milestone={id}` filters |
-| `/p/{KEY}/board` | The board columns alone (auto-refresh) |
-| `/t/{KEY-N}` | Task: fields, Markdown description, activity |
-| `/static/app.css` | Stylesheet |
-| `/static/app.js` | Auto-refresh script |
+| Page | Methods | What it does |
+| ---- | ------- | ------------ |
+| `/` | GET | Projects with open/done task counts; `?archived=1` shows archived ones |
+| `/p/{KEY}` | GET | Board: a column per stage; `?milestone={id}` filters |
+| `/p/{KEY}/board` | GET | The board columns alone (auto-refresh) |
+| `/p/{KEY}/new` | GET, POST | New task form / create it |
+| `/t/{KEY-N}` | GET | Task: fields, Markdown description, activity |
+| `/t/{KEY-N}/edit` | GET, POST | Edit task: all fields, stage, tags, archived |
+| `/static/app.css` | GET | Stylesheet |
+| `/static/app.js` | GET | Auto-refresh script |
 
 To look at the pages on fake data (for design work, or to try it without your own data),
 run the UI harness, described in `tools/ui-harness/README.md`.

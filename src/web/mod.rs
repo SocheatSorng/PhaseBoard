@@ -8,6 +8,7 @@
 //!   and the other headers on every response, refusals and 404s included;
 //! - templates escape everything; Markdown goes through [`markdown::render`].
 
+mod forms;
 mod guard;
 pub mod markdown;
 mod pages;
@@ -24,20 +25,37 @@ use axum::routing::get;
 use crate::net;
 use crate::repo::Repo;
 
-/// Every route, with what it shows. The docs-drift test checks the README table against it.
-pub const ROUTES: &[(&str, &str)] = &[
+/// Every route: (path, methods, what it does). The docs-drift test checks the README table
+/// against it, and the safety tests send a forged request to every `POST` route.
+pub const ROUTES: &[(&str, &str, &str)] = &[
     (
         "/",
+        "GET",
         "Projects with open/done task counts; `?archived=1` shows archived ones",
     ),
     (
         "/p/{KEY}",
+        "GET",
         "Board: a column per stage; `?milestone={id}` filters",
     ),
-    ("/p/{KEY}/board", "The board columns alone (auto-refresh)"),
-    ("/t/{KEY-N}", "Task: fields, Markdown description, activity"),
-    ("/static/app.css", "Stylesheet"),
-    ("/static/app.js", "Auto-refresh script"),
+    (
+        "/p/{KEY}/board",
+        "GET",
+        "The board columns alone (auto-refresh)",
+    ),
+    ("/p/{KEY}/new", "GET, POST", "New task form / create it"),
+    (
+        "/t/{KEY-N}",
+        "GET",
+        "Task: fields, Markdown description, activity",
+    ),
+    (
+        "/t/{KEY-N}/edit",
+        "GET, POST",
+        "Edit task: all fields, stage, tags, archived",
+    ),
+    ("/static/app.css", "GET", "Stylesheet"),
+    ("/static/app.js", "GET", "Auto-refresh script"),
 ];
 
 /// Content-Security-Policy for every response: our own script and stylesheet only, nothing
@@ -99,7 +117,15 @@ pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
         .route("/", get(pages::projects))
         .route("/p/{key}", get(pages::board))
         .route("/p/{key}/board", get(pages::board_fragment))
+        .route(
+            "/p/{key}/new",
+            get(forms::new_task_form).post(forms::create_task),
+        )
         .route("/t/{key}", get(pages::task))
+        .route(
+            "/t/{key}/edit",
+            get(forms::edit_task_form).post(forms::update_task),
+        )
         .route("/static/app.css", get(pages::app_css))
         .route("/static/app.js", get(pages::app_js))
         .fallback(pages::not_found)

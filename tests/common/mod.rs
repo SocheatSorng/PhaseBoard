@@ -73,6 +73,23 @@ pub async fn get(router: &Router, path: &str) -> Reply {
     send(router, req).await
 }
 
+/// A same-origin form post with the CSRF token, the way a browser sends one from our page.
+pub async fn post_form(router: &Router, path: &str, fields: &[(&str, &str)]) -> Reply {
+    let mut body = form_urlencoded::Serializer::new(String::new());
+    body.append_pair("_csrf", token().as_str());
+    for (k, v) in fields {
+        body.append_pair(k, v);
+    }
+    let req = Request::post(path)
+        .header("host", own_host())
+        .header("origin", format!("http://{}", own_host()))
+        .header("sec-fetch-site", "same-origin")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(body.finish()))
+        .unwrap();
+    send(router, req).await
+}
+
 use phaseboard::repo::{NewMilestone, NewProject, NewTask, Priority, ProjectPatch, TaskPatch};
 
 /// Fake data: project PLUG with two milestones and tasks across stages, plus an archived

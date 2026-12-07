@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{% if let Some(key) = task_key %}Edit {{ key }}{% else %}New task · {{ project.key }}{% endif %}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><a href="/p/{{ project.key }}">{{ project.key }}</a>{% if let Some(key) = task_key %}<span class="sep">/</span><a href="/t/{{ key }}">{{ key }}</a><span class="sep">/</span><span>Edit</span>{% else %}<span class="sep">/</span><span>New task</span>{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if let Some(key) = task_key %}Edit <span class="card-key">{{ key }}</span>{% else %}New task in <span class="project-key">{{ project.key }}</span>{% endif %}</h1>
+{% if let Some(e) = error %}<p class="form-error" role="alert" id="form-error">{{ e }}</p>{% endif %}
+{% if let Some(c) = current %}
+<section class="current" aria-labelledby="current-heading">
+  <h2 id="current-heading">Current values</h2>
+  <dl class="fields">
+    <dt>Title</dt><dd>{{ c.title }}</dd>
+    <dt>Stage</dt><dd>{{ c.stage }}</dd>
+    <dt>Milestone</dt><dd>{% if let Some(m) = c.milestone %}{{ m }}{% else %}None{% endif %}</dd>
+    <dt>Priority</dt><dd>{{ c.priority.as_str() }}</dd>
+    <dt>Due</dt><dd>{% if let Some(d) = c.due_date %}{{ d }}{% else %}None{% endif %}</dd>
+    <dt>Tags</dt><dd>{% if c.tags.is_empty() %}None{% else %}{{ c.tags.join(", ") }}{% endif %}</dd>
+    <dt>Archived</dt><dd>{% if c.archived %}Yes{% else %}No{% endif %}</dd>
+    <dt>Description</dt><dd>{% if c.description.is_empty() %}None{% else %}<pre class="current-text">{{ c.description }}</pre>{% endif %}</dd>
+  </dl>
+</section>
+{% endif %}
+<form class="edit-form" method="post" action="{{ action }}">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  {% if let Some(v) = version %}<input type="hidden" name="version" value="{{ v }}">{% endif %}
+  <div class="field">
+    <label for="title">Title</label>
+    <input id="title" name="title" type="text" required maxlength="300" value="{{ form.title }}"{% if self.invalid("title") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label for="stage">Stage</label>
+      <select id="stage" name="stage"{% if self.invalid("stage") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+        {% for s in stages %}<option{% if self.stage_selected(s) %} selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="priority">Priority</label>
+      <select id="priority" name="priority"{% if self.invalid("priority") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+        {% for p in priorities %}<option value="{{ p }}"{% if self.priority_selected(p) %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="milestone">Milestone</label>
+      <select id="milestone" name="milestone"{% if self.invalid("milestone") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+        <option value="">None</option>
+        {% for m in milestones %}<option value="{{ m.id }}"{% if self.milestone_selected(m.id) %} selected{% endif %}>{{ m.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="due_date">Due date</label>
+      <input id="due_date" name="due_date" type="date" value="{{ form.due_date }}"{% if self.invalid("due_date") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+    </div>
+  </div>
+  <div class="field">
+    <label for="tags">Tags <span class="hint">(separated by commas)</span></label>
+    <input id="tags" name="tags" type="text" value="{{ form.tags }}"{% if self.invalid("tag") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  <div class="field">
+    <label for="description">Description <span class="hint">(Markdown)</span></label>
+    <textarea id="description" name="description" rows="12"{% if self.invalid("description") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>{{ form.description }}</textarea>
+  </div>
+  {% if task_key.is_some() %}
+  <div class="field field-check">
+    <input id="archived" name="archived" type="checkbox" value="1"{% if form.archived.is_some() %} checked{% endif %}>
+    <label for="archived">Archived <span class="hint">(hidden from the board; nothing is deleted)</span></label>
+  </div>
+  {% endif %}
+  <div class="form-actions">
+    <button type="submit">{% if task_key.is_some() %}Save{% else %}Create task{% endif %}</button>
+    <a href="{% if let Some(key) = task_key %}/t/{{ key }}{% else %}/p/{{ project.key }}{% endif %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

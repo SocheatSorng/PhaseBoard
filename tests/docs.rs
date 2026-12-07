@@ -86,22 +86,31 @@ fn readme_tool_table_matches_mcp_tools() {
 #[test]
 fn readme_page_table_matches_routes() {
     let readme = readme();
-    let documented: Vec<(String, String)> = readme
+    let documented: Vec<(String, String, String)> = readme
         .lines()
         .filter_map(|l| l.strip_prefix("| `/"))
         .filter_map(|l| {
             let (path, rest) = l.split_once('`')?;
-            let about = rest
+            let cells: Vec<&str> = rest
                 .trim()
                 .trim_start_matches('|')
-                .trim()
-                .trim_end_matches('|');
-            Some((format!("/{path}"), about.trim().to_string()))
+                .trim_end_matches('|')
+                .split(" | ")
+                .map(str::trim)
+                .collect();
+            let [methods, about] = cells.as_slice() else {
+                panic!("README page row for /{path} needs a Methods and a What column");
+            };
+            Some((
+                format!("/{path}"),
+                (*methods).to_string(),
+                (*about).to_string(),
+            ))
         })
         .collect();
-    let routes: Vec<(String, String)> = ROUTES
+    let routes: Vec<(String, String, String)> = ROUTES
         .iter()
-        .map(|(p, a)| ((*p).to_string(), (*a).to_string()))
+        .map(|(p, m, a)| ((*p).to_string(), (*m).to_string(), (*a).to_string()))
         .collect();
     assert_eq!(
         documented, routes,

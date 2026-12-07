@@ -19,7 +19,7 @@ pub(super) struct PageError {
 }
 
 impl PageError {
-    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+    pub(super) fn new(status: StatusCode, message: impl Into<String>) -> Self {
         Self {
             status,
             message: message.into(),
@@ -71,9 +71,9 @@ impl IntoResponse for PageError {
     }
 }
 
-type PageResult = Result<Html<String>, PageError>;
+pub(super) type PageResult = Result<Html<String>, PageError>;
 
-fn render(page: &impl Template) -> PageResult {
+pub(super) fn render(page: &impl Template) -> PageResult {
     page.render().map(Html).map_err(|e| PageError::internal(&e))
 }
 
