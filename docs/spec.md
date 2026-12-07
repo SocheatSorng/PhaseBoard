@@ -14,7 +14,7 @@ and gives Claude the same data over MCP (stdio). Both modes open the same SQLite
 | ---------- | --------------------------------------------------------------------- |
 | HTTP       | `axum` + `tokio`, bound to `127.0.0.1:7878` only                      |
 | Templates  | `askama` (compile-time checked HTML)                                  |
-| Interaction | `htmx` + `SortableJS`, vendored and embedded in the exe |
+| Interaction | Own `app.js` (native drag-and-drop + `fetch`), embedded; no third-party JS (decided 2026-12-08) |
 | Database   | `sqlx` with SQLite, WAL mode, `busy_timeout`, embedded migrations     |
 | MCP        | `rmcp` (official Rust MCP SDK), stdio transport                       |
 | Markdown   | `pulldown-cmark` + `ammonia` (sanitised HTML)                         |
@@ -57,7 +57,7 @@ milestone), filtered by milestone. Done when the safety tests pass against the r
 the UI designer agent signs off in light and dark mode.
 
 **Phase 3: web editing.** Create/edit tasks, milestones and projects; drag-and-drop between
-stages and reorder within a column (htmx + SortableJS); tags; CSRF tokens. Done when every edit
+stages and reorder within a column (own script); tags; CSRF tokens. Done when every edit
 writes an activity entry and refreshes the board without a full reload.
 
 **Phase 4: activity, polish, release.** Task detail with the activity log (`web`/`mcp` shown),
