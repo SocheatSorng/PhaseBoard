@@ -68,3 +68,41 @@ drive the data over MCP.
 ## Not in phase 1
 
 Web server (`serve` stays "not implemented"), purge, Markdown rendering, CSRF.
+
+## Status (2026-12-07)
+
+All seven slices are built and tested: 54 tests, `./build.ps1` green.
+
+- Riskiest assumption proven twice. `tests/concurrency.rs` runs two pools with 720 writes. `tests/mcp.rs` runs two
+  `phaseboard mcp` processes on a new file. Both fail with a plain `BEGIN` (`database is
+  locked`, codes 5/517) and pass with `BEGIN IMMEDIATE`.
+- Found while building: two processes opening a *new* file raced on the WAL switch and on
+  migrations (sqlx's SQLite migrator takes no lock). Fixed with a cross-process open lock.
+- Security review: no must-fix items. The should-fix and nice-to-have items are fixed with
+  tests (invisible/bidi characters, tag-list DoS, bounded activity and list output, lock
+  timeout, absolute `PHASEBOARD_DB`, generic system errors).
+- Open question: tasks in an archived project can still be updated and moved, but new tasks
+  and milestones are refused.
+
+## Manual test (you)
+
+1. Copy the exe to a stable place (the worktree folder may be cleaned up):
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs\PhaseBoard" | Out-Null
+   Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" -Force
+   ```
+
+2. Register it for your user and check it connects:
+
+   ```powershell
+   claude mcp add --scope user phaseboard -- "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" mcp
+   claude mcp list
+   ```
+
+3. In a new Claude Code session, ask: "Using PhaseBoard, create a project PLUG named
+   PlugPass, a milestone Phase 1 due 2026-12-31, and three tasks in it: Schema, Repository,
+   MCP server (tag phase1). Then move PLUG-1 to Done and show me PLUG-1 with its activity."
+4. Expected: tasks PLUG-1 to PLUG-3; PLUG-1 in Done with `done: true`; its activity shows
+   `task.created` and `task.moved`, both with actor `mcp`. Asking Claude to delete something
+   should end in archiving, as there is no delete tool.
