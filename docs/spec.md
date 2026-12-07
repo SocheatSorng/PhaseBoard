@@ -69,7 +69,7 @@ created by the user. Done after the security review and a real end-to-end run by
 Other users and logins, GitHub/PR linking, timesheets, Gantt, recurring tasks, attachments,
 email, Linear import.
 
-## Open decisions (asked before phase 1)
+## Decisions (taken 2026-12-07, before phase 1)
 
-1. Port `7878`, or another?
-2. Should MCP's `move_task` to a done stage be allowed, or only the web UI marks things done?
+1. Port stays `7878`.
+2. MCP's `move_task` may move a task into a done stage; it is logged with actor `mcp`.
