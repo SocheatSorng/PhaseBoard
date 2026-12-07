@@ -4,14 +4,19 @@ A local, single-user project tracker in the spirit of Odoo Project: projects, mi
 (one per phase), and tasks on a kanban board. It ships as one Windows `.exe` with a web UI
 for you and an MCP server for Claude, both working on the same SQLite file.
 
-> Status: phase 1 done: the shared database and the MCP server for Claude work.
-> The web UI (`serve`) comes in phase 2; see `docs/spec.md`.
+> Status: phase 2: the MCP server for Claude and a read-only web UI work. Editing from the
+> web comes in phase 3; see `docs/spec.md`.
 
 ## Safety
 
-- The web UI binds to `127.0.0.1` only and accepts requests only when the `Host` and
-  `Origin` headers name `127.0.0.1` or `localhost` on its own port, so other machines
-  and DNS-rebinding web pages cannot reach it.
+- The web UI binds to `127.0.0.1` only and answers only when the `Host` header names
+  `127.0.0.1` or `localhost` on its own port, so other machines and DNS-rebinding web pages
+  cannot reach it. It is read-only for now: anything but `GET`/`HEAD` is refused. (Editing,
+  with an `Origin` check and CSRF tokens, comes in phase 3.)
+- Every page has a strict Content-Security-Policy (only PhaseBoard's own script and
+  stylesheet, nothing inline, no framing). Task descriptions are Markdown with raw HTML
+  shown as text, and the result is sanitised (no images, links only to `http`, `https` and
+  `mailto`).
 - Your data lives in `%LOCALAPPDATA%\PhaseBoard`, never in this repository.
 - Claude (over MCP) can create, change, move and archive, but never delete. Every change it
   makes is logged as `mcp` in the activity log, next to your own changes (`web`).
@@ -30,10 +35,29 @@ cargo build --release
 
 | Command                | What it does                                       |
 | ---------------------- | -------------------------------------------------- |
-| `phaseboard serve`     | Start the web UI on http://127.0.0.1:7878 (phase 2) |
+| `phaseboard serve`     | Start the web UI on http://127.0.0.1:7878           |
 | `phaseboard mcp`       | Run the MCP server over stdio, for Claude          |
 | `phaseboard version`   | Print the version                                  |
 | `phaseboard help`      | List the commands                                  |
+
+## Web UI
+
+`phaseboard serve` prints its address and keeps running until Ctrl+C; open
+http://127.0.0.1:7878/ in your browser. If the port is taken (PhaseBoard is already
+running), it says so and exits. The board refreshes itself every 5 seconds while its tab is
+visible, so what Claude changes over MCP shows up without reloading.
+
+| Page | What it shows |
+| ---- | ------------- |
+| `/` | Projects with open/done task counts; `?archived=1` shows archived ones |
+| `/p/{KEY}` | Board: a column per stage; `?milestone={id}` filters |
+| `/p/{KEY}/board` | The board columns alone (auto-refresh) |
+| `/t/{KEY-N}` | Task: fields, Markdown description, activity |
+| `/static/app.css` | Stylesheet |
+| `/static/app.js` | Auto-refresh script |
+
+To look at the pages on fake data (for design work, or to try it without your own data),
+run the UI harness, described in `tools/ui-harness/README.md`.
 
 ## Data
 

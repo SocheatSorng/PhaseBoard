@@ -6,6 +6,7 @@ use phaseboard::cli::COMMANDS;
 use phaseboard::db::DB_ENV;
 use phaseboard::mcp::tool_names;
 use phaseboard::net::DEFAULT_PORT;
+use phaseboard::web::ROUTES;
 
 fn readme() -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"))
@@ -80,4 +81,30 @@ fn readme_tool_table_matches_mcp_tools() {
     let mut tools = tool_names();
     tools.sort();
     assert_eq!(documented, tools, "README tool table and MCP tools differ");
+}
+
+#[test]
+fn readme_page_table_matches_routes() {
+    let readme = readme();
+    let documented: Vec<(String, String)> = readme
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `/"))
+        .filter_map(|l| {
+            let (path, rest) = l.split_once('`')?;
+            let about = rest
+                .trim()
+                .trim_start_matches('|')
+                .trim()
+                .trim_end_matches('|');
+            Some((format!("/{path}"), about.trim().to_string()))
+        })
+        .collect();
+    let routes: Vec<(String, String)> = ROUTES
+        .iter()
+        .map(|(p, a)| ((*p).to_string(), (*a).to_string()))
+        .collect();
+    assert_eq!(
+        documented, routes,
+        "README page table and web::ROUTES differ"
+    );
 }
