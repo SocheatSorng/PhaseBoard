@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ project.key }} · {{ project.name }}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><span>{{ project.key }}</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1><span class="project-key">{{ project.key }}</span> {{ project.name }}</h1>
+  {% if !milestones.is_empty() %}
+  <form class="filter" method="get" action="/p/{{ project.key }}">
+    <label for="milestone">Milestone</label>
+    <select id="milestone" name="milestone">
+      <option value="">All milestones</option>
+      {% for m in milestones %}
+      <option value="{{ m.id }}"{% if m.selected %} selected{% endif %}>{{ m.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Show</button>
+  </form>
+  {% endif %}
+</div>
+{% if project.archived %}<p class="notice-bar">This project is archived. It is read-only until it is unarchived.</p>{% endif %}
+{% if !project.description.is_empty() %}<p class="project-desc">{{ project.description }}</p>{% endif %}
+<div id="board" class="board" data-refresh="/p/{{ project.key }}/board{{ filter_query }}">{% include "board_columns.html" %}</div>
+{% endblock %}

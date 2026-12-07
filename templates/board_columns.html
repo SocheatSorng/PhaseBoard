@@ -1,0 +1,23 @@
+{% for col in board.columns %}
+<section class="column{% if col.done %} is-done{% endif %}" aria-label="{{ col.name }}">
+  <h2>{{ col.name }} <span class="column-count">{{ col.cards.len() }}</span></h2>
+  <ol class="cards">
+    {% for c in col.cards %}
+    <li class="card{% if !c.priority.is_empty() %} priority-{{ c.priority }}{% endif %}">
+      <a class="card-link" href="/t/{{ c.key }}">
+        <span class="card-key">{{ c.key }}</span>
+        <span class="card-title">{{ c.title }}</span>
+      </a>
+      <div class="card-meta">
+        {% if !c.priority.is_empty() %}<span class="pill pill-priority">{{ c.priority }}</span>{% endif %}
+        {% if let Some(m) = c.milestone %}<span class="pill pill-milestone">{{ m }}</span>{% endif %}
+        {% if let Some(d) = c.due %}<span class="due{% if c.overdue %} is-overdue{% endif %}">{% if c.overdue %}Overdue {% else %}Due {% endif %}{{ d }}</span>{% endif %}
+      </div>
+      {% if !c.tags.is_empty() %}
+      <ul class="tags">{% for t in c.tags %}<li class="tag">{{ t }}</li>{% endfor %}</ul>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}

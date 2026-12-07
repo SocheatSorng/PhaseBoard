@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ task.key }} {{ task.title }}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><a href="/p/{{ project.key }}">{{ project.key }}</a><span class="sep">/</span><span>{{ task.key }}</span>{% endblock %}
+{% block content %}
+<article class="task">
+  <h1><span class="card-key">{{ task.key }}</span> {{ task.title }}</h1>
+  {% if task.archived %}<p class="notice-bar">This task is archived.</p>{% endif %}
+  <dl class="fields">
+    <dt>Stage</dt><dd>{{ task.stage }}{% if task.done %} <span class="badge badge-done">done</span>{% endif %}</dd>
+    <dt>Priority</dt><dd>{% if priority.is_empty() %}None{% else %}<span class="pill pill-priority priority-{{ priority }}">{{ priority }}</span>{% endif %}</dd>
+    <dt>Milestone</dt><dd>{% if let Some(m) = task.milestone %}{{ m }}{% else %}None{% endif %}</dd>
+    <dt>Due</dt><dd>{% if let Some(d) = task.due_date %}<span class="due{% if overdue %} is-overdue{% endif %}">{% if overdue %}Overdue {% endif %}{{ d }}</span>{% else %}None{% endif %}</dd>
+    <dt>Tags</dt><dd>{% if task.tags.is_empty() %}None{% else %}<ul class="tags">{% for t in task.tags %}<li class="tag">{{ t }}</li>{% endfor %}</ul>{% endif %}</dd>
+  </dl>
+  <section class="description">
+    <h2>Description</h2>
+    {% if task.description.is_empty() %}<p class="empty">No description.</p>{% else %}<div class="markdown">{{ description_html|safe }}</div>{% endif %}
+  </section>
+  <section class="activity">
+    <h2>Activity</h2>
+    <ol class="activity-log">
+      {% for a in activity %}
+      <li>
+        <span class="actor actor-{% if a.actor == "mcp" %}mcp{% else %}web{% endif %}">{{ a.actor }}</span>
+        <span class="kind">{{ a.kind }}</span>
+        <time>{{ a.at }}</time>
+        {% if !a.detail.is_empty() %}<code class="detail">{{ a.detail }}</code>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</article>
+{% endblock %}

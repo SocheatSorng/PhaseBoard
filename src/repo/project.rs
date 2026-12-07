@@ -5,7 +5,7 @@ use sqlx::{SqliteConnection, SqliteExecutor};
 
 use super::{Changes, DEFAULT_STAGES, Repo, Target, now_sql, validate};
 use crate::error::{Error, Result};
-use crate::repo::model::{NewProject, Project, ProjectPatch, Stage};
+use crate::repo::model::{NewProject, Project, ProjectPatch, ProjectSummary, Stage};
 
 macro_rules! project_select {
     () => {
@@ -81,6 +81,28 @@ impl Repo {
             project_select!(),
             " WHERE archived = 0 OR ? ORDER BY key"
         ))
+        .bind(include_archived)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// All projects, by key, with their open and done task counts (archived tasks are not
+    /// counted); archived projects only when asked.
+    ///
+    /// # Errors
+    /// Database errors only.
+    pub async fn project_summaries(&self, include_archived: bool) -> Result<Vec<ProjectSummary>> {
+        Ok(sqlx::query_as(
+            "SELECT p.key, p.name, p.description, p.archived,
+                    COALESCE(SUM(CASE WHEN s.is_done = 0 THEN 1 ELSE 0 END), 0) AS open_tasks,
+                    COALESCE(SUM(CASE WHEN s.is_done = 1 THEN 1 ELSE 0 END), 0) AS done_tasks
+             FROM project p
+             LEFT JOIN task t ON t.project_id = p.id AND t.archived = 0
+             LEFT JOIN stage s ON s.id = t.stage_id
+             WHERE p.archived = 0 OR ?
+             GROUP BY p.id
+             ORDER BY p.key",
+        )
         .bind(include_archived)
         .fetch_all(&self.pool)
         .await?)

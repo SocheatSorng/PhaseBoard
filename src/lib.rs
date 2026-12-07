@@ -6,3 +6,4 @@ pub mod error;
 pub mod mcp;
 pub mod net;
 pub mod repo;
+pub mod web;

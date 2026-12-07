@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Projects</h1>
+  {% if show_archived %}
+  <a class="toggle" href="/">Hide archived</a>
+  {% else %}
+  <a class="toggle" href="/?archived=1">Show archived</a>
+  {% endif %}
+</div>
+{% if projects.is_empty() %}
+<p class="empty">No projects yet. Ask Claude to create one, for example: “create a PhaseBoard project PLUG for PlugPass”.</p>
+{% else %}
+<ul class="projects">
+  {% for p in projects %}
+  <li class="project{% if p.archived %} is-archived{% endif %}">
+    <a href="/p/{{ p.key }}">
+      <span class="project-key">{{ p.key }}</span>
+      <span class="project-name">{{ p.name }}</span>
+      {% if p.archived %}<span class="badge">Archived</span>{% endif %}
+    </a>
+    {% if !p.description.is_empty() %}<p class="project-desc">{{ p.description }}</p>{% endif %}
+    <p class="counts"><span class="count-open">{{ p.open_tasks }} open</span> · <span class="count-done">{{ p.done_tasks }} done</span></p>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

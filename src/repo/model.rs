@@ -16,6 +16,19 @@ pub struct Project {
     pub updated_at: String,
 }
 
+/// A project with its task counts, for the project list.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ProjectSummary {
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub archived: bool,
+    /// Tasks (not archived) in a stage that is not done.
+    pub open_tasks: i64,
+    /// Tasks (not archived) in a done stage.
+    pub done_tasks: i64,
+}
+
 #[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
 pub struct Stage {
     pub name: String,
