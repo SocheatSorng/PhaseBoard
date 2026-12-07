@@ -638,3 +638,67 @@ async fn stage_names_are_validated_and_not_echoed_in_full() {
         "Review"
     );
 }
+
+#[tokio::test]
+async fn archived_project_is_read_only_until_unarchived() {
+    let (_d, repo) = repo(Actor::Mcp).await;
+    plug(&repo).await;
+    let m = repo
+        .create_milestone(
+            "PLUG",
+            NewMilestone {
+                name: "P1".into(),
+                ..NewMilestone::default()
+            },
+        )
+        .await
+        .unwrap();
+    repo.create_task("PLUG", task("a")).await.unwrap();
+    let archive = |archived| ProjectPatch {
+        archived: Some(archived),
+        ..ProjectPatch::default()
+    };
+    repo.update_project("PLUG", archive(true)).await.unwrap();
+    let before = activity_count(&repo).await;
+
+    let r = repo
+        .update_task(
+            "PLUG-1",
+            TaskPatch {
+                title: Some("b".into()),
+                ..TaskPatch::default()
+            },
+        )
+        .await;
+    assert!(
+        matches!(&r, Err(Error::Invalid(m)) if m.contains("archived")),
+        "{r:?}"
+    );
+    assert!(matches!(
+        repo.move_task("PLUG-1", "Done").await,
+        Err(Error::Invalid(_))
+    ));
+    let r = repo
+        .update_milestone(
+            m.id,
+            MilestonePatch {
+                name: Some("x".into()),
+                ..MilestonePatch::default()
+            },
+        )
+        .await;
+    assert!(matches!(r, Err(Error::Invalid(_))), "{r:?}");
+    assert_eq!(
+        activity_count(&repo).await,
+        before,
+        "refused edits write nothing"
+    );
+    // reads still work
+    assert_eq!(repo.get_task("PLUG-1").await.unwrap().title, "a");
+
+    repo.update_project("PLUG", archive(false)).await.unwrap();
+    assert_eq!(
+        repo.move_task("PLUG-1", "Done").await.unwrap().stage,
+        "Done"
+    );
+}

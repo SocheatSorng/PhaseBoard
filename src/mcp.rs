@@ -292,7 +292,7 @@ impl PhaseBoardMcp {
     }
 
     #[tool(
-        description = "Change a project's name or description, or archive it (archived: true). Nothing is ever deleted.",
+        description = "Change a project's name or description, or archive it (archived: true). An archived project is read-only until archived: false. Nothing is ever deleted.",
         annotations(destructive_hint = false, idempotent_hint = true)
     )]
     async fn update_project(

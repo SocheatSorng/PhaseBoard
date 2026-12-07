@@ -128,6 +128,8 @@ impl Repo {
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
+        self.ensure_active_project(&mut tx, project_id, &old.project_key)
+            .await?;
         let name = name.unwrap_or_else(|| old.name.clone());
         let description = description.unwrap_or_else(|| old.description.clone());
         let due_date = due_date.unwrap_or_else(|| old.due_date.clone());
@@ -166,7 +168,7 @@ impl Repo {
         Ok(milestone)
     }
 
-    /// Refuses changes that add things to an archived project.
+    /// Refuses changes inside an archived project (only `update_project` can unarchive it).
     pub(super) async fn ensure_active_project(
         &self,
         conn: &mut SqliteConnection,

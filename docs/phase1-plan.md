@@ -81,8 +81,8 @@ All seven slices are built and tested: 54 tests, `./build.ps1` green.
 - Security review: no must-fix items. The should-fix and nice-to-have items are fixed with
   tests (invisible/bidi characters, tag-list DoS, bounded activity and list output, lock
   timeout, absolute `PHASEBOARD_DB`, generic system errors).
-- Open question: tasks in an archived project can still be updated and moved, but new tasks
-  and milestones are refused.
+- Decided 2026-12-07: an archived project is read-only. Its tasks and milestones cannot be
+  created, updated or moved until `update_project` sets `archived: false`.
 
 ## Manual test (you)
 

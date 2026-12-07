@@ -242,6 +242,8 @@ impl Repo {
         let mut tx = self.write_tx().await?;
         let old = fetch_task(&mut tx, &key, number).await?;
         let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
+        self.ensure_active_project(&mut tx, project_id, &key)
+            .await?;
         if let Some(Some(mid)) = patch.milestone_id
             && Some(mid) != old.milestone_id
         {
@@ -317,6 +319,8 @@ impl Repo {
         let mut tx = self.write_tx().await?;
         let old = fetch_task(&mut tx, &key, number).await?;
         let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
+        self.ensure_active_project(&mut tx, project_id, &key)
+            .await?;
         let target_stage = resolve_stage(&mut tx, project_id, &key, stage).await?;
         if target_stage.name == old.stage {
             return Ok(old);
