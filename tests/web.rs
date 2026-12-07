@@ -16,6 +16,9 @@ const PATHS: &[&str] = &[
     "/static/app.css",
     "/static/app.js",
     "/no/such/page",
+    // Rejected by axum's extractors (duplicate query field, invalid UTF-8 in the path).
+    "/?archived=1&archived=2",
+    "/t/%FF",
 ];
 
 #[tokio::test]
@@ -126,6 +129,23 @@ async fn security_headers_are_on_every_response() {
             assert_eq!(r.header("x-content-type-options"), "nosniff", "{path}");
             assert_eq!(r.header("referrer-policy"), "no-referrer", "{path}");
             assert!(!r.header("cache-control").is_empty(), "{path} {host}");
+            assert_eq!(
+                r.header("cross-origin-resource-policy"),
+                "same-origin",
+                "{path} {host}"
+            );
+            assert_eq!(
+                r.header("cross-origin-opener-policy"),
+                "same-origin",
+                "{path} {host}"
+            );
+            let ct = r.header("content-type");
+            assert!(
+                ["text/html", "text/plain", "text/css", "text/javascript"]
+                    .iter()
+                    .any(|t| ct.starts_with(t)),
+                "{path} {host}: content-type {ct:?}"
+            );
         }
     }
 }

@@ -16,4 +16,5 @@ Invoke-Step 'release build' { cargo build --release --locked }
 
 New-Item -ItemType Directory -Force dist | Out-Null
 Copy-Item target\release\phaseboard.exe dist\phaseboard.exe -Force
+Copy-Item LICENSE, THIRD-PARTY-NOTICES.md dist\ -Force
 Write-Host "Built dist\phaseboard.exe"

@@ -11,10 +11,11 @@ version = 2
 allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 # ammonia (the Markdown HTML sanitiser) always depends on these two MPL-2.0 crates. MPL-2.0 is
 # file-level copyleft: we use them unmodified, so PhaseBoard stays MIT. Allowed for these two
-# only (decision 2026-12-07, phase 2), so no other MPL-2.0 crate slips in unnoticed.
+# only (decision 2026-12-07, phase 2), so no other MPL-2.0 crate slips in unnoticed. Pinned
+# to the versions in THIRD-PARTY-NOTICES.md: an update must be reviewed and the notice updated.
 exceptions = [
-    { allow = ["MPL-2.0"], crate = "cssparser" },
-    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "cssparser@0.38.0" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short@0.3.5" },
 ]
 
 [bans]

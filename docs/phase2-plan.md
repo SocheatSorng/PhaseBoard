@@ -1,6 +1,7 @@
 # Phase 2 plan: web read views
 
-Spec: `docs/spec.md` (Phase 2). Branch: `claude/phase2-web-read`.
+Spec: `docs/spec.md` (Phase 2). Approved 2026-12-07. Built on branch
+`claude/phase-2-start-718202` (the plan was drafted on `claude/phase2-web-read`).
 
 ## Goal
 
@@ -113,3 +114,61 @@ works without JavaScript. Archived tasks are hidden.
 
 Any change from the web (forms, drag-and-drop, CSRF), htmx/SortableJS, search, keyboard
 shortcuts, purge, the "start with Windows" shortcut.
+
+## Status (2026-12-07)
+
+All eight slices are built and tested; `./build.ps1` green.
+
+- Decided while building (2026-12-07): `ammonia` always depends on two MPL-2.0 crates
+  (`cssparser`, `dtoa-short`). `deny.toml` allows MPL-2.0 for those two only, pinned to their
+  versions, and `THIRD-PARTY-NOTICES.md` (shipped next to the exe) says where their source is.
+- Raw HTML in Markdown is shown as text (not passed to the sanitiser), so `<b>` shows as
+  `<b>`. `ammonia` is the second layer.
+- XSS sweep (`tests/safety.rs`): hostile text in every stored field, written with raw SQL so
+  values the input rules refuse are covered; every page, fragment and error page is checked
+  tag by tag. A planted `|safe` on the card title made it fail, as it should.
+- Design pass (light/dark, 1280x800 and 375x812): five columns did not fit at 1280 and the
+  milestone filter overflowed on phones; both fixed. No console or CSP errors.
+- Auto-refresh seen working: a `move_task` from a separate `phaseboard mcp` process on the
+  harness database showed on the open board within 6 s, without a reload.
+- Security review (security-auditor agent): no must-fix items. Fixed with tests:
+  `Cross-Origin-Resource-Policy` and `Cross-Origin-Opener-Policy` (plus `Permissions-Policy`)
+  on every response; axum's own 400s for bad query/path covered by the header test; more
+  hostile Markdown (code-block info string, entity-encoded `javascript:`, quoted link title,
+  reference link, relative link, `id` clobbering of `#board`); the MPL source notice.
+  Left as known: hyper's own 400/431 for malformed requests have no CSP (empty bodies);
+  invisible characters written into the database by hand are shown as they are.
+
+### For phase 3 (from the review)
+
+- Put the state-change check in the guard, not per route: any non-`GET`/`HEAD` request needs
+  an `Origin` that passes `net::is_allowed_origin` (missing `Origin` refused) and the CSRF
+  token; a sweep like `only_reads_are_accepted` proves it on every path.
+- Bind with exclusive address use on Windows (`socket2`, `SO_EXCLUSIVEADDRUSE`), so another
+  local process cannot share or squat port 7878 once forms post data.
+
+## Manual test (you)
+
+1. Build: `./build.ps1`, then copy the exe where Claude Code already runs it from (close any
+   running `phaseboard` first):
+
+   ```powershell
+   Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" -Force
+   ```
+
+2. Start the web UI in a terminal and leave it running:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" serve
+   ```
+
+   Expected: it prints `PhaseBoard is running at http://127.0.0.1:7878/`.
+3. Open http://127.0.0.1:7878/ in your browser. Expected: your projects with open/done counts.
+   Click one: its board, a column per stage. Pick a milestone and press Show: only its tasks.
+   Click a card: the task page with its description and activity (`MCP` badges).
+4. Keep the board open and ask Claude in Claude Code: "Using PhaseBoard, move <a task key on
+   that board> to Review". Expected: the card moves within about 5 seconds, without reloading.
+5. Open http://localhost:7878/ (works) and http://127.0.0.2:7878/ (refused: the server only
+   listens on 127.0.0.1).
+6. Run `serve` a second time in another terminal. Expected: it says port 7878 is already in use
+   and exits. Stop the first one with Ctrl+C: it prints `PhaseBoard stopped.`

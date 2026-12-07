@@ -32,6 +32,12 @@ Spec and phases: `docs/spec.md`. One plan per phase: `docs/phaseN-plan.md`.
   gets it set.
 - `build.ps1` in Windows PowerShell 5.1: don't redirect its output (`*>`, `2>&1`) in the same
   session (cargo's stderr then stops the script); run it as a child `powershell -File`.
+- Web UI (`src/web/`): every route goes in `web::ROUTES` and the README page table (docs test).
+  Templates are askama (auto-escaped); the only `|safe` is the Markdown description from
+  `web::markdown::render`. No inline `<script>`, `style=` or third-party assets (the CSP forbids
+  them); `tests/safety.rs` sweeps every page with hostile data, so add new pages to that sweep.
+- UI work runs on the harness only: `cargo run --example ui_harness` (fake data, port 7879).
+  The `phaseboard-ui-designer` agent does design passes there.
 - No absolute personal paths or personal details in tracked files.
 - No `unsafe`. No `unwrap`/`expect` outside tests.
 - Pin GitHub Actions to full commit SHAs with a version comment.

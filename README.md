@@ -118,7 +118,8 @@ pre-commit install
 ```
 
 `build.ps1` runs format check, clippy, tests and the dependency audit, then writes
-`dist\phaseboard.exe`.
+`dist\phaseboard.exe` with `LICENSE` and `THIRD-PARTY-NOTICES.md` next to it (two
+dependencies are MPL-2.0; the notice says where their source is).
 
 ## License
 

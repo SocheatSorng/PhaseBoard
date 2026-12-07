@@ -143,7 +143,10 @@ const HOSTILE: &[&str] = &[
 const HOSTILE_MARKDOWN: &str = "[a](javascript:alert(1)) [b](data:text/html,x) \
     [c](vbscript:x) <javascript:alert(1)> ![i](https://evil.example/x.png) \
     ![j](data:image/png;base64,AAAA) <img src=x onerror=alert(1)> \
-    <script>alert(1)</script>\n\n<div onclick=\"alert(1)\">x</div>\n";
+    <script>alert(1)</script>\n\n<div onclick=\"alert(1)\">x</div>\n\n\
+    ```\"><script>x\nblock\n```\n\n\
+    [e](&#106;avascript:alert(1)) [f](https://a \"\\\" onmouseover=alert(1) x=\\\"\") \
+    [g][r] [own](/p/EVIL) <a id=\"board\">clobber</a>\n\n[r]: javascript:alert(1)\n";
 
 fn hostile() -> String {
     HOSTILE.join(" | ")
@@ -350,6 +353,18 @@ async fn no_page_lets_stored_text_inject_markup() {
     // The Markdown kept its harmless text and lost its links.
     let task = common::get(&router, "/t/EVIL-1").await.body;
     assert!(task.contains("class=\"markdown\""));
+    let md = &task[task.find("class=\"markdown\"").unwrap()..];
+    let ids = tags(md)
+        .into_iter()
+        .flat_map(attributes)
+        .filter(|(name, _)| name == "id")
+        .count();
+    assert_eq!(ids, 0, "Markdown can set an id (DOM clobbering of #board)");
+    assert!(!md.contains("href=\"/p/EVIL\""), "relative link kept");
+    assert!(
+        md.contains(">own</a>") || md.contains("own"),
+        "link text kept"
+    );
 }
 
 #[tokio::test]
