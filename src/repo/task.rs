@@ -1,0 +1,466 @@
+//! Tasks: numbered per project (`PLUG-12`), placed in a stage, optionally in a milestone.
+
+use std::collections::HashMap;
+
+use serde_json::json;
+use sqlx::SqliteConnection;
+
+use super::{Changes, Repo, Target, now_sql, validate};
+use crate::error::{Error, Result};
+use crate::repo::model::{NewTask, Priority, Task, TaskFilter, TaskPatch};
+
+macro_rules! task_select {
+    () => {
+        "SELECT t.id, p.key AS project_key, t.number, t.title, t.description,
+                s.name AS stage, s.is_done AS done, t.milestone_id, m.name AS milestone,
+                t.priority, t.due_date, t.position, t.archived, t.created_at, t.updated_at
+         FROM task t
+         JOIN project p ON p.id = t.project_id
+         JOIN stage s ON s.id = t.stage_id
+         LEFT JOIN milestone m ON m.id = t.milestone_id"
+    };
+}
+
+#[derive(sqlx::FromRow)]
+struct TaskRow {
+    id: i64,
+    project_key: String,
+    number: i64,
+    title: String,
+    description: String,
+    stage: String,
+    done: bool,
+    milestone_id: Option<i64>,
+    milestone: Option<String>,
+    priority: String,
+    due_date: Option<String>,
+    position: i64,
+    archived: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl TaskRow {
+    fn into_task(self, tags: Vec<String>) -> Result<Task> {
+        Ok(Task {
+            key: format!("{}-{}", self.project_key, self.number),
+            project_key: self.project_key,
+            number: self.number,
+            title: self.title,
+            description: self.description,
+            stage: self.stage,
+            done: self.done,
+            milestone_id: self.milestone_id,
+            milestone: self.milestone,
+            priority: Priority::parse(&self.priority)?,
+            due_date: self.due_date,
+            tags,
+            position: self.position,
+            archived: self.archived,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        })
+    }
+}
+
+/// A stage row resolved inside a project.
+struct StageRef {
+    id: i64,
+    name: String,
+}
+
+impl Repo {
+    /// Creates a task with the project's next number, at the bottom of its stage.
+    ///
+    /// # Errors
+    /// Unknown or archived project, unknown stage, milestone from another project or archived,
+    /// invalid values.
+    pub async fn create_task(&self, project_key: &str, input: NewTask) -> Result<Task> {
+        let title = validate::line("title", &input.title, validate::TITLE_MAX)?;
+        let description = validate::text(
+            "description",
+            input.description.as_deref().unwrap_or(""),
+            validate::DESCRIPTION_MAX,
+        )?;
+        let due_date = input
+            .due_date
+            .map(|d| validate::date("due_date", &d))
+            .transpose()?;
+        let tags = validate::tags(&input.tags)?;
+        let priority = input.priority.unwrap_or_default();
+
+        let mut tx = self.write_tx().await?;
+        let (project_id, key) = self.project_id(&mut *tx, project_key).await?;
+        self.ensure_active_project(&mut tx, project_id, &key)
+            .await?;
+        let stage = match input.stage.as_deref() {
+            Some(name) => resolve_stage(&mut tx, project_id, &key, name).await?,
+            None => first_stage(&mut tx, project_id).await?,
+        };
+        if let Some(mid) = input.milestone_id {
+            check_milestone(&mut tx, project_id, &key, mid).await?;
+        }
+        // Read and bump the counter inside the write transaction: no two writers can get the
+        // same number, even from different processes.
+        let number: i64 = sqlx::query_scalar(
+            "UPDATE project SET next_task_number = next_task_number + 1 WHERE id = ?
+             RETURNING next_task_number - 1",
+        )
+        .bind(project_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let task_id: i64 = sqlx::query_scalar(
+            "INSERT INTO task (project_id, number, title, description, stage_id, milestone_id,
+                               priority, due_date, position)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+                     (SELECT COALESCE(MAX(position), 0) + 1 FROM task WHERE stage_id = ?))
+             RETURNING id",
+        )
+        .bind(project_id)
+        .bind(number)
+        .bind(&title)
+        .bind(&description)
+        .bind(stage.id)
+        .bind(input.milestone_id)
+        .bind(priority.as_str())
+        .bind(&due_date)
+        .bind(stage.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        set_tags(&mut tx, project_id, task_id, &tags).await?;
+        let target = Target {
+            project: project_id,
+            milestone: input.milestone_id,
+            task: Some(task_id),
+        };
+        self.log(
+            &mut tx,
+            target,
+            "task.created",
+            &json!({
+                "title": title,
+                "stage": stage.name,
+                "milestone_id": input.milestone_id,
+                "priority": priority,
+                "due_date": due_date,
+                "tags": tags,
+            }),
+        )
+        .await?;
+        let task = fetch_task(&mut tx, &key, number).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+
+    /// A project's tasks in board order (stage, then position).
+    ///
+    /// # Errors
+    /// Unknown project or stage.
+    pub async fn list_tasks(&self, project_key: &str, filter: TaskFilter) -> Result<Vec<Task>> {
+        let mut conn = self.pool.acquire().await?;
+        let (project_id, key) = self.project_id(&mut *conn, project_key).await?;
+        let stage_id = match filter.stage.as_deref() {
+            Some(name) => Some(resolve_stage(&mut conn, project_id, &key, name).await?.id),
+            None => None,
+        };
+        let rows: Vec<TaskRow> = sqlx::query_as(concat!(
+            task_select!(),
+            " WHERE t.project_id = ?
+                AND (? IS NULL OR t.milestone_id = ?)
+                AND (? IS NULL OR t.stage_id = ?)
+                AND (t.archived = 0 OR ?)
+              ORDER BY s.position, t.position"
+        ))
+        .bind(project_id)
+        .bind(filter.milestone_id)
+        .bind(filter.milestone_id)
+        .bind(stage_id)
+        .bind(stage_id)
+        .bind(filter.include_archived)
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let tag_rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT tt.task_id, g.name FROM task_tag tt
+             JOIN tag g ON g.id = tt.tag_id
+             JOIN task t ON t.id = tt.task_id
+             WHERE t.project_id = ? ORDER BY g.name",
+        )
+        .bind(project_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
+        for (task_id, name) in tag_rows {
+            tags.entry(task_id).or_default().push(name);
+        }
+        rows.into_iter()
+            .map(|r| {
+                let t = tags.remove(&r.id).unwrap_or_default();
+                r.into_task(t)
+            })
+            .collect()
+    }
+
+    /// # Errors
+    /// Malformed key or unknown task.
+    pub async fn get_task(&self, task_key: &str) -> Result<Task> {
+        let (key, number) = validate::task_key(task_key)?;
+        let mut conn = self.pool.acquire().await?;
+        fetch_task(&mut conn, &key, number).await
+    }
+
+    /// Changes a task's fields (not its stage: see [`Repo::move_task`]).
+    ///
+    /// # Errors
+    /// Unknown task, invalid values, milestone from another project, or nothing to change.
+    pub async fn update_task(&self, task_key: &str, patch: TaskPatch) -> Result<Task> {
+        if patch.title.is_none()
+            && patch.description.is_none()
+            && patch.milestone_id.is_none()
+            && patch.priority.is_none()
+            && patch.due_date.is_none()
+            && patch.tags.is_none()
+            && patch.archived.is_none()
+        {
+            return Err(Error::Invalid("give at least one field to change".into()));
+        }
+        let (key, number) = validate::task_key(task_key)?;
+        let title = patch
+            .title
+            .map(|t| validate::line("title", &t, validate::TITLE_MAX))
+            .transpose()?;
+        let description = patch
+            .description
+            .map(|d| validate::text("description", &d, validate::DESCRIPTION_MAX))
+            .transpose()?;
+        let due_date = patch
+            .due_date
+            .map(|d| d.map(|d| validate::date("due_date", &d)).transpose())
+            .transpose()?;
+        let tags = patch.tags.map(|t| validate::tags(&t)).transpose()?;
+
+        let mut tx = self.write_tx().await?;
+        let old = fetch_task(&mut tx, &key, number).await?;
+        let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
+        if let Some(Some(mid)) = patch.milestone_id
+            && Some(mid) != old.milestone_id
+        {
+            check_milestone(&mut tx, project_id, &key, mid).await?;
+        }
+        let title = title.unwrap_or_else(|| old.title.clone());
+        let description = description.unwrap_or_else(|| old.description.clone());
+        let milestone_id = patch.milestone_id.unwrap_or(old.milestone_id);
+        let priority = patch.priority.unwrap_or(old.priority);
+        let due_date = due_date.unwrap_or_else(|| old.due_date.clone());
+        let archived = patch.archived.unwrap_or(old.archived);
+
+        let mut changes = Changes::default();
+        changes.note("title", &old.title, &title);
+        changes.note("description", &old.description, &description);
+        changes.note("milestone_id", &old.milestone_id, &milestone_id);
+        changes.note("priority", &old.priority, &priority);
+        changes.note("due_date", &old.due_date, &due_date);
+        changes.note("archived", &old.archived, &archived);
+        if let Some(new_tags) = &tags {
+            let mut sorted = new_tags.clone();
+            sorted.sort_by_key(|t| t.to_lowercase());
+            let lower = |v: &[String]| v.iter().map(|t| t.to_lowercase()).collect::<Vec<_>>();
+            if lower(&sorted) != lower(&old.tags) {
+                changes.note("tags", &old.tags, &sorted);
+            }
+        }
+        if changes.is_empty() {
+            return Ok(old);
+        }
+        sqlx::query(concat!(
+            "UPDATE task SET title = ?, description = ?, milestone_id = ?, priority = ?,
+                 due_date = ?, archived = ?, updated_at = ",
+            now_sql!(),
+            " WHERE id = ?"
+        ))
+        .bind(&title)
+        .bind(&description)
+        .bind(milestone_id)
+        .bind(priority.as_str())
+        .bind(&due_date)
+        .bind(archived)
+        .bind(task_id)
+        .execute(&mut *tx)
+        .await?;
+        if let Some(new_tags) = &tags {
+            set_tags(&mut tx, project_id, task_id, new_tags).await?;
+        }
+        let target = Target {
+            project: project_id,
+            milestone: milestone_id,
+            task: Some(task_id),
+        };
+        self.log(&mut tx, target, "task.updated", &changes.into_value())
+            .await?;
+        let task = fetch_task(&mut tx, &key, number).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+
+    /// Moves a task to the bottom of another stage (by name, ignoring case). Moving into a done
+    /// stage is allowed for every actor and is logged like any other move.
+    ///
+    /// # Errors
+    /// Unknown task or stage.
+    pub async fn move_task(&self, task_key: &str, stage: &str) -> Result<Task> {
+        let (key, number) = validate::task_key(task_key)?;
+        let mut tx = self.write_tx().await?;
+        let old = fetch_task(&mut tx, &key, number).await?;
+        let (task_id, project_id) = task_ids(&mut tx, &key, number).await?;
+        let target_stage = resolve_stage(&mut tx, project_id, &key, stage).await?;
+        if target_stage.name == old.stage {
+            return Ok(old);
+        }
+        sqlx::query(concat!(
+            "UPDATE task SET stage_id = ?,
+                 position = (SELECT COALESCE(MAX(position), 0) + 1 FROM task WHERE stage_id = ?),
+                 updated_at = ",
+            now_sql!(),
+            " WHERE id = ?"
+        ))
+        .bind(target_stage.id)
+        .bind(target_stage.id)
+        .bind(task_id)
+        .execute(&mut *tx)
+        .await?;
+        let target = Target {
+            project: project_id,
+            milestone: old.milestone_id,
+            task: Some(task_id),
+        };
+        self.log(
+            &mut tx,
+            target,
+            "task.moved",
+            &json!({ "from": old.stage, "to": target_stage.name }),
+        )
+        .await?;
+        let task = fetch_task(&mut tx, &key, number).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+}
+
+async fn fetch_task(conn: &mut SqliteConnection, key: &str, number: i64) -> Result<Task> {
+    let row: TaskRow = sqlx::query_as(concat!(task_select!(), " WHERE p.key = ? AND t.number = ?"))
+        .bind(key)
+        .bind(number)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or_else(|| Error::NotFound(format!("task {key}-{number}")))?;
+    let tags: Vec<String> = sqlx::query_scalar(
+        "SELECT g.name FROM task_tag tt JOIN tag g ON g.id = tt.tag_id
+         WHERE tt.task_id = ? ORDER BY g.name",
+    )
+    .bind(row.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    row.into_task(tags)
+}
+
+async fn task_ids(conn: &mut SqliteConnection, key: &str, number: i64) -> Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT t.id, t.project_id FROM task t JOIN project p ON p.id = t.project_id
+         WHERE p.key = ? AND t.number = ?",
+    )
+    .bind(key)
+    .bind(number)
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(|| Error::NotFound(format!("task {key}-{number}")))
+}
+
+async fn resolve_stage(
+    conn: &mut SqliteConnection,
+    project_id: i64,
+    key: &str,
+    name: &str,
+) -> Result<StageRef> {
+    let found: Option<(i64, String)> =
+        sqlx::query_as("SELECT id, name FROM stage WHERE project_id = ? AND name = ?")
+            .bind(project_id)
+            .bind(name.trim())
+            .fetch_optional(&mut *conn)
+            .await?;
+    if let Some((id, name)) = found {
+        return Ok(StageRef { id, name });
+    }
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM stage WHERE project_id = ? ORDER BY position")
+            .bind(project_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    Err(Error::Invalid(format!(
+        "project {key} has no stage {name:?}; stages are: {}",
+        names.join(", ")
+    )))
+}
+
+async fn first_stage(conn: &mut SqliteConnection, project_id: i64) -> Result<StageRef> {
+    let (id, name): (i64, String) =
+        sqlx::query_as("SELECT id, name FROM stage WHERE project_id = ? ORDER BY position LIMIT 1")
+            .bind(project_id)
+            .fetch_optional(conn)
+            .await?
+            .ok_or_else(|| Error::Invalid("project has no stages".into()))?;
+    Ok(StageRef { id, name })
+}
+
+async fn check_milestone(
+    conn: &mut SqliteConnection,
+    project_id: i64,
+    key: &str,
+    milestone_id: i64,
+) -> Result<()> {
+    let archived: Option<bool> =
+        sqlx::query_scalar("SELECT archived FROM milestone WHERE id = ? AND project_id = ?")
+            .bind(milestone_id)
+            .bind(project_id)
+            .fetch_optional(conn)
+            .await?;
+    match archived {
+        None => Err(Error::Invalid(format!(
+            "milestone {milestone_id} is not in project {key}"
+        ))),
+        Some(true) => Err(Error::Invalid(format!(
+            "milestone {milestone_id} is archived"
+        ))),
+        Some(false) => Ok(()),
+    }
+}
+
+/// Replaces a task's tags, creating project tags that do not exist yet. Only the link rows in
+/// `task_tag` are removed; tags themselves are kept.
+async fn set_tags(
+    conn: &mut SqliteConnection,
+    project_id: i64,
+    task_id: i64,
+    tags: &[String],
+) -> Result<()> {
+    sqlx::query("DELETE FROM task_tag WHERE task_id = ?")
+        .bind(task_id)
+        .execute(&mut *conn)
+        .await?;
+    for name in tags {
+        let tag_id: i64 = sqlx::query_scalar(
+            "INSERT INTO tag (project_id, name) VALUES (?, ?)
+             ON CONFLICT (project_id, name) DO UPDATE SET name = tag.name
+             RETURNING id",
+        )
+        .bind(project_id)
+        .bind(name)
+        .fetch_one(&mut *conn)
+        .await?;
+        sqlx::query("INSERT OR IGNORE INTO task_tag (task_id, tag_id) VALUES (?, ?)")
+            .bind(task_id)
+            .bind(tag_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}

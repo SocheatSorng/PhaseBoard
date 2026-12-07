@@ -1,0 +1,182 @@
+//! The records the repository returns. They are what Claude sees over MCP, so field names are
+//! plain and keys (`PLUG`, `PLUG-12`) are used instead of row ids where a person would.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+
+#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct Project {
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct Stage {
+    pub name: String,
+    pub position: i64,
+    /// Tasks in a done stage count as finished.
+    pub is_done: bool,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct Milestone {
+    pub id: i64,
+    pub project_key: String,
+    pub name: String,
+    pub description: String,
+    pub due_date: Option<String>,
+    pub position: i64,
+    pub archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    #[default]
+    None,
+    Low,
+    Medium,
+    High,
+    Urgent,
+}
+
+impl Priority {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Urgent => "urgent",
+        }
+    }
+
+    /// Parses the stored form.
+    ///
+    /// # Errors
+    /// For an unknown value.
+    pub fn parse(s: &str) -> Result<Self> {
+        Ok(match s {
+            "none" => Self::None,
+            "low" => Self::Low,
+            "medium" => Self::Medium,
+            "high" => Self::High,
+            "urgent" => Self::Urgent,
+            other => {
+                return Err(Error::Invalid(format!(
+                    "priority must be none, low, medium, high or urgent (got {other:?})"
+                )));
+            }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Task {
+    /// The task key, e.g. `PLUG-12`.
+    pub key: String,
+    pub project_key: String,
+    pub number: i64,
+    pub title: String,
+    /// Markdown.
+    pub description: String,
+    pub stage: String,
+    /// True when the task's stage is a done stage.
+    pub done: bool,
+    pub milestone_id: Option<i64>,
+    pub milestone: Option<String>,
+    pub priority: Priority,
+    pub due_date: Option<String>,
+    pub tags: Vec<String>,
+    pub position: i64,
+    pub archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Activity {
+    pub id: i64,
+    pub project_key: String,
+    pub milestone_id: Option<i64>,
+    pub task_key: Option<String>,
+    /// Who made the change: `web` or `mcp`.
+    pub actor: String,
+    pub kind: String,
+    pub detail: serde_json::Value,
+    pub at: String,
+}
+
+/// Input for a new project.
+#[derive(Debug, Clone, Default)]
+pub struct NewProject {
+    pub key: String,
+    pub name: String,
+    pub description: Option<String>,
+}
+
+/// Changes to a project; `None` leaves a field as it is.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectPatch {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub archived: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NewMilestone {
+    pub name: String,
+    pub description: Option<String>,
+    pub due_date: Option<String>,
+}
+
+/// Changes to a milestone. `due_date: Some(None)` clears the date.
+#[derive(Debug, Clone, Default)]
+pub struct MilestonePatch {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub due_date: Option<Option<String>>,
+    pub archived: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NewTask {
+    pub title: String,
+    pub description: Option<String>,
+    /// Stage name; the project's first stage when `None`.
+    pub stage: Option<String>,
+    pub milestone_id: Option<i64>,
+    pub priority: Option<Priority>,
+    pub due_date: Option<String>,
+    pub tags: Vec<String>,
+}
+
+/// Changes to a task. `Some(None)` clears an optional field; `tags: Some(..)` replaces the
+/// whole tag list.
+#[derive(Debug, Clone, Default)]
+pub struct TaskPatch {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub milestone_id: Option<Option<i64>>,
+    pub priority: Option<Priority>,
+    pub due_date: Option<Option<String>>,
+    pub tags: Option<Vec<String>>,
+    pub archived: Option<bool>,
+}
+
+/// Which tasks to list.
+#[derive(Debug, Clone, Default)]
+pub struct TaskFilter {
+    pub milestone_id: Option<i64>,
+    pub stage: Option<String>,
+    pub include_archived: bool,
+}
