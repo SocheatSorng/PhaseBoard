@@ -3,6 +3,8 @@
 use std::path::Path;
 
 use phaseboard::cli::COMMANDS;
+use phaseboard::db::DB_ENV;
+use phaseboard::mcp::tool_names;
 use phaseboard::net::DEFAULT_PORT;
 
 fn readme() -> String {
@@ -58,4 +60,24 @@ fn repo_files_named_in_readme_exist() {
             "README names `{file}`, which is missing"
         );
     }
+}
+
+#[test]
+fn readme_names_the_db_override_variable() {
+    assert!(readme().contains(&format!("`{DB_ENV}`")));
+}
+
+#[test]
+fn readme_tool_table_matches_mcp_tools() {
+    let readme = readme();
+    let mut documented: Vec<String> = readme
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter_map(|l| l.split_once('`').map(|(name, _)| name.to_string()))
+        .filter(|name| name.contains('_'))
+        .collect();
+    documented.sort();
+    let mut tools = tool_names();
+    tools.sort();
+    assert_eq!(documented, tools, "README tool table and MCP tools differ");
 }
