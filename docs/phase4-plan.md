@@ -1,6 +1,7 @@
 # Phase 4 plan: activity, polish, release
 
-Spec: `docs/spec.md` (Phase 4). Drafted 2026-12-08, **awaiting your decisions and approval**.
+Spec: `docs/spec.md` (Phase 4). Drafted 2026-12-08, decisions taken 2026-12-08,
+**awaiting your approval**.
 Branch `claude/phase4-activity-polish`, built on phase 3 (merge phase 3 first). Tracked in
 PhaseBoard itself: project `PB`, milestone "Phase 4: activity, polish, release" (made once
 this plan is approved).
@@ -22,46 +23,31 @@ end-to-end run passes; then merge and tag `v1.0.0` on `main` when you say so.
 - `build.ps1` already makes the release exe in `dist\`; what is missing is the version,
   install/upgrade steps and the "start with Windows" part.
 
-## Decisions (to ask, recommended option first)
+## Decisions (asked 2026-12-08)
 
-1. **Exclusive port bind (PB-19) and other Windows accounts on loopback.**
-   - **a. Accept both risks and write them into the spec's threat model; close PB-19.**
-     (Recommended.) Exclusive bind only helps while PhaseBoard runs: a program that starts
-     first can take port 7878 anyway, and such a program already runs as you and can read the
-     database file. Other accounts on loopback only matter on a PC other people sign in to.
-   - b. Allow one reviewed `unsafe` call (`windows-sys` `setsockopt`) for `SO_EXCLUSIVEADDRUSE`.
-   - c. b, plus a per-user secret: `phaseboard serve` writes a random secret to a file only
-     your account can read and opens the browser with it, which sets a cookie every request
-     must carry. Note: browsers do not keep cookies apart by port, so this closes the
-     other-accounts risk but not a program squatting the port.
-2. **Search.**
-   - **a. Plain `LIKE` search** over key, title, description and tags, across all projects
-     (archived excluded unless ticked), newest first, 50 results. (Recommended: no schema
-     change, nothing to keep in sync, fast enough for one person's thousands of tasks.)
-   - b. SQLite FTS5 index (ranking, word prefixes), kept in sync by triggers in a new
-     migration.
-3. **Purge (the only hard delete, web only, spec safety rule 6).**
-   - **a. Archived tasks, archived milestones and archived projects can be purged.** A
-     confirmation page shows what will go (for a project: how many milestones, tasks and
-     activity rows) and needs you to type the key (`PLUG-12`, `PLUG`, or the milestone name).
-     Before each purge the database is copied to `%LOCALAPPDATA%\PhaseBoard\backups\`
-     (`VACUUM INTO`, never deleted by PhaseBoard). Purging a task or milestone leaves one
-     `task.purged` / `milestone.purged` row in the project's activity (key and title only).
-     (Recommended.)
-   - b. The same, without the automatic backup.
-   - c. Tasks only.
-4. **Start with Windows.**
-   - **a. Documented one-line PowerShell command you run yourself** that puts a shortcut in
-     your Startup folder running `phaseboard serve` in a minimised window (close the window to
-     stop it), plus the command to remove it. PhaseBoard itself never touches Startup.
-     (Recommended: matches "created by the user"; no new code that changes your system.)
-   - b. `phaseboard startup on|off` subcommand that writes or removes a `.cmd` file in your
-     Startup folder.
-   - c. A scheduled task (Task Scheduler) running at sign-in, hidden.
+1. **Exclusive port bind (PB-19) and other Windows accounts on loopback: accepted and
+   documented.** Both go into the spec's threat model; PB-19 is closed without code.
+   Exclusive bind only helps while PhaseBoard runs (a program that starts first can take port
+   7878 anyway), and such a program already runs as you and can read the database file.
+   Other accounts on loopback only matter on a PC other people sign in to. Not chosen: one
+   reviewed `unsafe` `setsockopt` call; a per-user secret cookie (which would not stop port
+   squatting, because browsers do not keep cookies apart by port).
+2. **Search is plain `LIKE`** over key, title, description and tags, across all projects
+   (archived excluded unless ticked), newest first, 50 results. No schema change. Not
+   chosen: an FTS5 index.
+3. **Archived tasks, milestones and projects can be purged, with a backup first.** A
+   confirmation page shows what will go (for a project: how many milestones, tasks and
+   activity rows) and needs you to type the key (`PLUG-12`, `PLUG`, or the milestone name).
+   Before each purge the database is copied to `%LOCALAPPDATA%\PhaseBoard\backups\`
+   (`VACUUM INTO`, never deleted by PhaseBoard). Purging a task or milestone leaves one
+   `task.purged` / `milestone.purged` row in the project's activity (key and title only).
+4. **Start with Windows is a command you run yourself:** the README gives one PowerShell line
+   that puts a shortcut in your Startup folder running `phaseboard serve` in a minimised
+   window (close the window to stop it), and one that removes it. PhaseBoard itself never
+   touches Startup.
 
-Not a decision, stated so you can object: the version becomes `1.0.0`; publishing to GitHub
-is not part of phase 4 (a separate step when you ask, with the history check from your
-procedure).
+Also: the version becomes `1.0.0`; publishing to GitHub is not part of phase 4 (a separate
+step when you ask, with the history check from your procedure).
 
 ## Design choices
 
@@ -120,8 +106,8 @@ procedure).
 5. **Keyboard shortcuts.** `app.js` + `<dialog>`; no-JS pages unchanged. Checked on the
    harness by dispatching key events (and not while typing in a field); a test that
    `app.js` still has a single `innerHTML` (the board swap).
-6. **Hardening and polish.** Decision 1 applied (threat model in the spec, PB-19 closed or
-   built), timeouts, archived contrast, error wording. Tests for the timeouts and the new
+6. **Hardening and polish.** Decision 1 applied (threat model in the spec, PB-19
+   closed), timeouts, archived contrast, error wording. Tests for the timeouts and the new
    messages.
 7. **Release.** Version `1.0.0`; README install and upgrade (backup, replace both exes, the
    Claude restart lesson from phase 3), start-with-Windows per decision 4; UI designer pass
