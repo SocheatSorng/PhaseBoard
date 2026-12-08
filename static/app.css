@@ -721,3 +721,39 @@ time {
 .milestone-edit {
   margin-left: auto;
 }
+
+/* ---- Drag and drop (phase 3) ---- */
+
+.card[draggable="true"] {
+  cursor: grab;
+}
+
+.card.is-dragging {
+  opacity: 0.45;
+}
+
+.column.is-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.card.drop-before {
+  box-shadow: 0 -3px 0 0 var(--accent);
+}
+
+.column.drop-at-end .cards::after {
+  content: "";
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.board-status {
+  margin: 0 0 var(--gap);
+  color: var(--muted);
+}
+
+.board-status:empty {
+  display: none;
+}

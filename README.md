@@ -60,8 +60,9 @@ visible, so what Claude changes over MCP shows up without reloading.
 | `/m/{id}/edit` | GET, POST | Edit milestone: name, description, due date, archived |
 | `/t/{KEY-N}` | GET | Task: fields, Markdown description, activity |
 | `/t/{KEY-N}/edit` | GET, POST | Edit task: all fields, stage, tags, archived |
+| `/t/{KEY-N}/place` | POST | Drag-and-drop: put the task in a stage before a card |
 | `/static/app.css` | GET | Stylesheet |
-| `/static/app.js` | GET | Auto-refresh script |
+| `/static/app.js` | GET | Auto-refresh and drag-and-drop script |
 
 To look at the pages on fake data (for design work, or to try it without your own data),
 run the UI harness, described in `tools/ui-harness/README.md`.

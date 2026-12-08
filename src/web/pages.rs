@@ -2,6 +2,7 @@
 //! value; the only unescaped value is the description, which [`markdown::render`] cleaned.
 
 use askama::Template;
+use axum::Form;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
@@ -55,6 +56,13 @@ impl From<Error> for PageError {
 struct ErrorPage<'a> {
     title: &'a str,
     message: &'a str,
+}
+
+impl PageError {
+    /// The error as short plain text, for `fetch` callers.
+    fn into_text_response(self) -> Response {
+        (self.status, self.message).into_response()
+    }
 }
 
 impl IntoResponse for PageError {
@@ -140,6 +148,8 @@ pub(super) struct BoardQuery {
 /// the same template, so the two cannot drift apart.
 pub(super) struct BoardView {
     columns: Vec<Column>,
+    /// False for an archived project: cards are not draggable.
+    editable: bool,
 }
 
 struct Column {
@@ -189,6 +199,30 @@ async fn board_data(
     key: &str,
     q: &BoardQuery,
 ) -> Result<(Project, Vec<Milestone>, Option<i64>, BoardView), PageError> {
+    let (project, milestones, selected) = board_filter(app, key, q).await?;
+    let stages = app.repo.list_stages(&project.key).await?;
+    let tasks = app
+        .repo
+        .list_tasks(
+            &project.key,
+            TaskFilter {
+                milestone_id: selected,
+                ..TaskFilter::default()
+            },
+        )
+        .await?;
+    let today = today(app).await?;
+    let board = build_board(stages, tasks, &today, !project.archived);
+    Ok((project, milestones, selected, board))
+}
+
+/// The project, its milestones and the milestone the board is filtered to, after checking
+/// the filter belongs to the project.
+async fn board_filter(
+    app: &AppState,
+    key: &str,
+    q: &BoardQuery,
+) -> Result<(Project, Vec<Milestone>, Option<i64>), PageError> {
     let project = app.repo.get_project(key).await?;
     let milestones = app.repo.list_milestones(&project.key, true).await?;
     let selected = match q.milestone.as_deref().map(str::trim) {
@@ -206,20 +240,7 @@ async fn board_data(
             Some(id)
         }
     };
-    let stages = app.repo.list_stages(&project.key).await?;
-    let tasks = app
-        .repo
-        .list_tasks(
-            &project.key,
-            TaskFilter {
-                milestone_id: selected,
-                ..TaskFilter::default()
-            },
-        )
-        .await?;
-    let today = today(app).await?;
-    let board = build_board(stages, tasks, &today);
-    Ok((project, milestones, selected, board))
+    Ok((project, milestones, selected))
 }
 
 /// Today's date on this PC (`YYYY-MM-DD`), for marking overdue tasks.
@@ -230,7 +251,7 @@ async fn today(app: &AppState) -> Result<String, PageError> {
         .map_err(|e| PageError::internal(&e))
 }
 
-fn build_board(stages: Vec<Stage>, tasks: Vec<Task>, today: &str) -> BoardView {
+fn build_board(stages: Vec<Stage>, tasks: Vec<Task>, today: &str, editable: bool) -> BoardView {
     let mut columns: Vec<Column> = stages
         .into_iter()
         .map(|s| Column {
@@ -256,7 +277,7 @@ fn build_board(stages: Vec<Stage>, tasks: Vec<Task>, today: &str) -> BoardView {
             milestone: t.milestone,
         });
     }
-    BoardView { columns }
+    BoardView { columns, editable }
 }
 
 fn is_overdue(t: &Task, today: &str) -> bool {
@@ -294,6 +315,49 @@ pub(super) async fn board_fragment(
 ) -> PageResult {
     let (_, _, _, board) = board_data(&app, &key, &q).await?;
     render(&BoardFragment { board })
+}
+
+/// A drop on the board, as `app.js` sends it.
+#[derive(Deserialize)]
+pub(super) struct PlaceForm {
+    /// Missing means empty, so the repository says what is wrong.
+    #[serde(default)]
+    stage: String,
+    /// The card the task was dropped above; empty or missing for the bottom of the column.
+    #[serde(default)]
+    before: String,
+}
+
+/// Saves a drag-and-drop and answers with the new board columns (same filter as the board
+/// it came from, via the query string). Refusals are short plain text that `app.js` shows
+/// as it is, never markup.
+pub(super) async fn place_task(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+    Query(q): Query<BoardQuery>,
+    Form(form): Form<PlaceForm>,
+) -> Response {
+    let before = Some(form.before.trim()).filter(|b| !b.is_empty());
+    // Check the board filter first: once the drop is saved, the answer must be the board.
+    let checked = match crate::repo::validate::task_key(&key) {
+        Ok((project_key, _)) => board_filter(&app, &project_key, &q).await.map(|_| ()),
+        Err(e) => Err(e.into()),
+    };
+    let placed = match checked {
+        Ok(()) => match app.repo.place_task(&key, &form.stage, before).await {
+            Ok(task) => board_data(&app, &task.project_key, &q).await,
+            Err(Error::Changed(_)) => Err(PageError::new(
+                StatusCode::CONFLICT,
+                "the board changed since it was loaded, so nothing was saved.",
+            )),
+            Err(e) => Err(e.into()),
+        },
+        Err(e) => Err(e),
+    };
+    match placed.and_then(|(_, _, _, board)| render(&BoardFragment { board })) {
+        Ok(html) => html.into_response(),
+        Err(e) => e.into_text_response(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

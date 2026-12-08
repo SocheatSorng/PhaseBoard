@@ -1,10 +1,10 @@
 {% for col in board.columns %}
-<section class="column{% if col.done %} is-done{% endif %}" aria-label="{{ col.name }}">
+<section class="column{% if col.done %} is-done{% endif %}" aria-label="{{ col.name }}" data-stage="{{ col.name }}">
   <h2>{{ col.name }} <span class="column-count">{{ col.cards.len() }}</span></h2>
   <ol class="cards">
     {% for c in col.cards %}
-    <li class="card{% if !c.priority.is_empty() %} priority-{{ c.priority }}{% endif %}">
-      <a class="card-link" href="/t/{{ c.key }}">
+    <li class="card{% if !c.priority.is_empty() %} priority-{{ c.priority }}{% endif %}"{% if board.editable %} draggable="true"{% endif %} data-key="{{ c.key }}">
+      <a class="card-link" draggable="false" href="/t/{{ c.key }}">
         <span class="card-key">{{ c.key }}</span>
         <span class="card-title">{{ c.title }}</span>
       </a>

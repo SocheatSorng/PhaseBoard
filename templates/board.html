@@ -25,5 +25,6 @@
 </div>
 {% if project.archived %}<p class="notice-bar">This project is archived. It is read-only until it is unarchived.</p>{% endif %}
 {% if !project.description.is_empty() %}<p class="project-desc">{{ project.description }}</p>{% endif %}
+<p id="board-status" class="board-status" role="status" aria-live="polite"></p>
 <div id="board" class="board" data-refresh="/p/{{ project.key }}/board{{ filter_query }}">{% include "board_columns.html" %}</div>
 {% endblock %}

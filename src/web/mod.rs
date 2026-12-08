@@ -20,7 +20,7 @@ use axum::Router;
 use axum::http::{HeaderValue, header};
 use axum::middleware;
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 
 use crate::net;
 use crate::repo::Repo;
@@ -75,8 +75,17 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "GET, POST",
         "Edit task: all fields, stage, tags, archived",
     ),
+    (
+        "/t/{KEY-N}/place",
+        "POST",
+        "Drag-and-drop: put the task in a stage before a card",
+    ),
     ("/static/app.css", "GET", "Stylesheet"),
-    ("/static/app.js", "GET", "Auto-refresh script"),
+    (
+        "/static/app.js",
+        "GET",
+        "Auto-refresh and drag-and-drop script",
+    ),
 ];
 
 /// Content-Security-Policy for every response: our own script and stylesheet only, nothing
@@ -160,6 +169,7 @@ pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
             get(forms::new_task_form).post(forms::create_task),
         )
         .route("/t/{key}", get(pages::task))
+        .route("/t/{key}/place", post(pages::place_task))
         .route(
             "/t/{key}/edit",
             get(forms::edit_task_form).post(forms::update_task),
