@@ -37,7 +37,8 @@ every write route.
   - The CSRF token must match: 32 random bytes made at server start (`getrandom`), hex in a
     `<meta>` tag and a hidden `_csrf` field. The guard takes it from the
     `X-PhaseBoard-CSRF` header (`fetch`) or the `_csrf` field of a urlencoded body, which it
-    buffers up to 64 KB (`413` above). Compared in constant time. Wrong or missing: `403`.
+    buffers up to 384 KiB (`413` above; 64 KB was the first idea, but the largest valid task
+    form can be about 280 KB). Compared in constant time. Wrong or missing: `403`.
   - So no handler can forget the check: it runs before routing, and a safety test sends a
     forged request to every write route.
 - **Exclusive port bind:** `socket2` with `SO_EXCLUSIVEADDRUSE` on Windows, so no other
@@ -117,3 +118,56 @@ say so).
 | Refresh swaps the board mid-drag and loses the drop | Medium | Refresh pauses during a drag; the drop response replaces the board |
 | Your edit overwrites Claude's | Medium | `version` check, `409` with both values shown |
 | Reorder races with an MCP move | Low | `BEGIN IMMEDIATE` write lock; positions renumbered inside the transaction; placement by neighbour key |
+
+## Manual test (you)
+
+Your real data gets migration `0002_versions.sql` the first time the new exe opens it, and an
+older exe refuses a database with a migration it does not know. So the exe Claude Code runs
+for MCP and the one you `serve` with must be replaced together, and the database is backed up
+first.
+
+1. Close everything that runs `phaseboard`: Claude Code sessions that use the PhaseBoard MCP
+   server (this one too), and any `phaseboard serve` window. Then back up the database:
+
+   ```powershell
+   Copy-Item "$env:LOCALAPPDATA\PhaseBoard\phaseboard.db" "$env:LOCALAPPDATA\PhaseBoard\phaseboard-before-phase3.db"
+   ```
+
+2. Build and install (from the phase 3 worktree):
+
+   ```powershell
+   powershell -NoProfile -File .\build.ps1
+   ```
+
+   ```powershell
+   Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" -Force
+   ```
+
+3. Start the web UI and leave it running:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" serve
+   ```
+
+   Open http://127.0.0.1:7878/. Expected: your projects, as before, and a New project button.
+4. **Create**: New project, key `TRY`, name "Phase 3 try-out". Expected: its empty board. On
+   it: Milestones, New milestone "M1" with a due date; back on the board, New task "First"
+   in To Do with milestone M1, priority high, tags `a, b`, a due date. Make a second task
+   "Second" in To Do. Expected: each save lands on the page it saved, and the task page's
+   activity shows `web` entries.
+5. **Edit**: Edit on "First": change the title, set Stage to In Progress, remove tag `b`.
+   Expected: the task page shows the changes; the activity shows `task.moved` and
+   `task.updated`.
+6. **Drag**: on the TRY board, drag "Second" to Review, then drag "First" from In Progress to
+   Review above "Second". Expected: each card stays where you dropped it, a line above the
+   board says "Moved ...", and a reload shows the same order.
+7. **Conflict**: open Edit on "Second" and leave the tab. Start a new Claude Code session and
+   ask: "Using PhaseBoard, rename TRY-2 to Renamed by Claude". Back in the tab, change the
+   title and Save. Expected: `409`, "This task changed since you opened it", with Claude's
+   title under Current values and your title still in the form. Save again: yours is saved.
+   This also proves the MCP server runs the new exe on the migrated database.
+8. **Restart**: open Edit on any TRY task, stop `serve` (Ctrl+C), start it again, then Save
+   the open form. Expected: refused, "This form has expired ... Reload the page". After a
+   reload it saves.
+9. **Clean up**: Edit project on TRY and tick Archived. Expected: it disappears from the
+   project list (Show archived shows it, read-only). Nothing is deleted.

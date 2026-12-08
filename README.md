@@ -4,15 +4,22 @@ A local, single-user project tracker in the spirit of Odoo Project: projects, mi
 (one per phase), and tasks on a kanban board. It ships as one Windows `.exe` with a web UI
 for you and an MCP server for Claude, both working on the same SQLite file.
 
-> Status: phase 2: the MCP server for Claude and a read-only web UI work. Editing from the
-> web comes in phase 3; see `docs/spec.md`.
+> Status: phase 3: the MCP server for Claude and the web UI work, including editing and
+> drag-and-drop from the browser. Phase 4 (activity, polish, release) is next; see
+> `docs/spec.md`.
 
 ## Safety
 
 - The web UI binds to `127.0.0.1` only and answers only when the `Host` header names
   `127.0.0.1` or `localhost` on its own port, so other machines and DNS-rebinding web pages
-  cannot reach it. It is read-only for now: anything but `GET`/`HEAD` is refused. (Editing,
-  with an `Origin` check and CSRF tokens, comes in phase 3.)
+  cannot reach it.
+- A change (`POST`; other methods are refused) is accepted only from PhaseBoard's own pages:
+  it must carry this server's `Origin` and a secret token made when the server starts, which
+  another website cannot read. So a page open in another tab cannot change anything. After
+  a restart, forms that were already open are refused: reload the page.
+- An edit never overwrites a change made meanwhile (by Claude, or in another tab): the form
+  remembers the version it was opened at, and a save based on an old version is refused
+  with both versions shown.
 - Every page has a strict Content-Security-Policy (only PhaseBoard's own script and
   stylesheet, nothing inline, no framing). Task descriptions are Markdown with raw HTML
   shown as text, and the result is sanitised (no images, links only to `http`, `https` and
@@ -46,6 +53,19 @@ cargo build --release
 http://127.0.0.1:7878/ in your browser. If the port is taken (PhaseBoard is already
 running), it says so and exits. The board refreshes itself every 5 seconds while its tab is
 visible, so what Claude changes over MCP shows up without reloading.
+
+Editing works like it does for Claude, and every change is logged as `web`:
+
+- **Projects**: New project on the project list; Edit project on a board (name,
+  description, archive or unarchive). An archived project is read-only until unarchived.
+- **Milestones**: Milestones on a board lists them with their due dates, with New milestone
+  and Edit (name, description, due date, archive).
+- **Tasks**: New task on a board; Edit on a task page changes every field, including the
+  stage, the tags (one field, separated by commas) and archived. Nothing is ever deleted.
+- **Drag and drop**: drag a card to another column, or up and down its column; it is saved
+  at once. The edit form's Stage field does the same without a mouse (or without
+  JavaScript). If the board changed meanwhile, the drop is refused and the board shows what
+  is saved.
 
 | Page | Methods | What it does |
 | ---- | ------- | ------------ |

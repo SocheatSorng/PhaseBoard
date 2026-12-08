@@ -94,10 +94,10 @@ pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; 
                        img-src 'self'; connect-src 'self'; base-uri 'none'; \
                        form-action 'self'; frame-ancestors 'none'";
 
-/// The largest request body the guard reads. Big enough for the longest description in the
-/// worst case (every character 4 UTF-8 bytes, each percent-encoded), small enough that a
-/// stray upload cannot fill memory.
-pub const MAX_BODY: usize = 256 * 1024;
+/// The largest request body the guard reads. Big enough for the largest task form in the
+/// worst case (every field at its limit, every character 4 UTF-8 bytes, each
+/// percent-encoded: about 280 KB), small enough that a stray upload cannot fill memory.
+pub const MAX_BODY: usize = 384 * 1024;
 
 /// The secret every state-changing request must carry: 32 random bytes made when the server
 /// starts, as 64 lower-case hex characters. Pages put it in a hidden `_csrf` field and a

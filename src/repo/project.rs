@@ -150,6 +150,13 @@ impl Repo {
         if changes.is_empty() {
             return Ok(old);
         }
+        // Read-only while archived: the only change allowed is unarchiving (in the same save
+        // as other changes, or alone).
+        if old.archived && archived {
+            return Err(Error::Invalid(format!(
+                "project {key} is archived; unarchive it first"
+            )));
+        }
         sqlx::query(concat!(
             "UPDATE project SET name = ?, description = ?, archived = ?, version = version + 1, updated_at = ",
             now_sql!(),

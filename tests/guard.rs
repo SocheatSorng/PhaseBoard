@@ -247,3 +247,57 @@ fn tokens_are_long_random_hex() {
     );
     assert_ne!(a.as_str(), b.as_str());
 }
+
+// From the phase 3 security review: branches of the guard that had no test.
+
+#[tokio::test]
+async fn an_absolute_uri_naming_another_host_is_refused() {
+    let (app, token) = echo_app();
+    let req = Request::post("http://evil.example/echo")
+        .header("host", own_host())
+        .header("origin", own_origin())
+        .header("x-phaseboard-csrf", token.as_str())
+        .body(Body::from("x=1"))
+        .unwrap();
+    assert_eq!(
+        send(&app, req).await.status,
+        StatusCode::MISDIRECTED_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn a_second_host_header_is_refused_on_post() {
+    let (app, token) = echo_app();
+    let req = form_post()
+        .header("host", "evil.example")
+        .header("x-phaseboard-csrf", token.as_str())
+        .body(Body::from("x=1"))
+        .unwrap();
+    assert_eq!(
+        send(&app, req).await.status,
+        StatusCode::MISDIRECTED_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn a_declared_length_over_the_limit_is_refused_before_reading() {
+    let (app, token) = echo_app();
+    let req = form_post()
+        .header("x-phaseboard-csrf", token.as_str())
+        .header("content-length", (MAX_BODY + 1).to_string())
+        .body(Body::from("x=1"))
+        .unwrap();
+    assert_eq!(send(&app, req).await.status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[test]
+fn the_body_limit_fits_the_largest_task_form() {
+    use phaseboard::repo::validate::{DESCRIPTION_MAX, TAG_MAX, TAGS_MAX, TITLE_MAX};
+    // Worst case per character: 4 UTF-8 bytes, each percent-encoded as 3. Tags may be sent
+    // up to 4 times over (duplicates are dropped later) plus a ", " between them.
+    let chars = DESCRIPTION_MAX + TITLE_MAX + TAGS_MAX * 4 * TAG_MAX;
+    let separators = TAGS_MAX * 4 * 6;
+    let other_fields = 1024; // names, token, stage, milestone, priority, date, version
+    let worst = chars * 4 * 3 + separators + other_fields;
+    assert!(MAX_BODY > worst, "{MAX_BODY} <= {worst}");
+}

@@ -579,3 +579,19 @@ async fn milestone_form_errors() {
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert!(r.body.contains("name must not be empty"));
 }
+
+#[tokio::test]
+async fn an_archived_project_cannot_be_renamed_from_its_form() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let v = repo.get_project("OLD").await.unwrap().version.to_string();
+    let r = post_form(
+        &router,
+        "/p/OLD/edit",
+        &[("name", "Renamed"), ("archived", "1"), ("version", &v)],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+    assert!(r.body.contains("unarchive it first"), "{}", r.body);
+    assert_eq!(repo.get_project("OLD").await.unwrap().name, "Old project");
+}

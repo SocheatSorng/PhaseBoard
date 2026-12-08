@@ -516,3 +516,44 @@ async fn an_archived_project_is_read_only_for_new_writes() {
     assert!(err.to_string().contains("archived"), "{err}");
     assert_eq!(column(&repo, "To Do").await, ["PLUG-1", "PLUG-2"]);
 }
+
+#[tokio::test]
+async fn an_archived_project_cannot_be_renamed_until_unarchived() {
+    // From the phase 3 security review: update_project let an archived project be renamed.
+    let (_d, repo) = repo().await;
+    plug(&repo, 0).await;
+    let archive = ProjectPatch {
+        archived: Some(true),
+        ..ProjectPatch::default()
+    };
+    repo.update_project("PLUG", archive).await.unwrap();
+    for patch in [
+        ProjectPatch {
+            name: Some("Renamed".into()),
+            ..ProjectPatch::default()
+        },
+        ProjectPatch {
+            description: Some("Changed".into()),
+            archived: Some(true),
+            ..ProjectPatch::default()
+        },
+    ] {
+        let err = repo.update_project("PLUG", patch).await.unwrap_err();
+        assert!(err.to_string().contains("archived"), "{err}");
+    }
+    let p = repo.get_project("PLUG").await.unwrap();
+    assert_eq!((p.name.as_str(), p.archived), ("PlugPass", true));
+    // The same save may unarchive and rename.
+    let p = repo
+        .update_project(
+            "PLUG",
+            ProjectPatch {
+                name: Some("Renamed".into()),
+                archived: Some(false),
+                ..ProjectPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!((p.name.as_str(), p.archived), ("Renamed", false));
+}

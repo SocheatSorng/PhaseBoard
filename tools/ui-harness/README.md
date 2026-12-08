@@ -16,6 +16,13 @@ cargo run --example ui_harness
   within 5 seconds.
 
 Pages to check: `/`, `/?archived=1`, `/p/PLUG`, `/p/PLUG?milestone=2`, `/t/PLUG-6` (long
-Markdown), `/t/PLUG-4` (web and mcp activity), `/p/NOPE` (404 page).
+Markdown), `/t/PLUG-4` (web and mcp activity), `/p/NOPE` (404 page), and the forms: `/new`,
+`/p/PLUG/new`, `/t/PLUG-6/edit`, `/p/PLUG/edit`, `/p/PLUG/milestones`,
+`/p/PLUG/milestones/new`, `/m/1/edit`. Saving a form changes the harness database only.
+
+The `.claude/launch.json` entry `ui-harness` starts it from Claude Code's browser pane.
+Automated mouse drags do not start an HTML5 drag there; dispatch `DragEvent`s with a
+`DataTransfer` from the console instead (`dragstart` on a card, `dragover` and `drop` on the
+target, `dragend`).
 
 Screenshots go in `tools/ui-harness/out/` (ignored by git).
