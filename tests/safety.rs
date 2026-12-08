@@ -305,7 +305,11 @@ fn assert_no_injection(path: &str, html: &str) {
         for banned in [
             "img", "svg", "iframe", "object", "embed", "style", "base", "form",
         ] {
-            let ours = banned == "form" && lower.starts_with("<form class=\"filter\"");
+            // Our own forms: the milestone filter (GET) and the edit forms (POST to ourselves;
+            // their `action` is checked as a URL below).
+            let ours = banned == "form"
+                && (lower.starts_with("<form class=\"filter\"")
+                    || lower.starts_with("<form class=\"edit-form\" method=\"post\""));
             assert!(
                 name != banned || ours,
                 "{path}: injected <{banned}> tag: {tag}"
@@ -339,13 +343,26 @@ async fn no_page_lets_stored_text_inject_markup() {
         format!("/p/EVIL/board?milestone={m}"),
         "/t/EVIL-1".to_string(),
         "/p/GONE".to_string(),
+        // Phase 3 pages: every form shows stored text in `value`s and `<textarea>`s.
+        "/new".to_string(),
+        "/p/EVIL/edit".to_string(),
+        "/p/EVIL/new".to_string(),
+        "/p/EVIL/milestones".to_string(),
+        "/p/EVIL/milestones/new".to_string(),
+        format!("/m/{m}/edit"),
+        "/t/EVIL-1/edit".to_string(),
+        "/p/GONE/edit".to_string(),
     ];
     for path in &pages {
         let r = common::get(&router, path).await;
         assert_eq!(r.status, axum::http::StatusCode::OK, "{path}");
         // Shown as text (askama escapes `<` as `&#60;`, the Markdown renderer as `&lt;`).
+        // The two empty "new" forms show no stored text at all.
+        let shows_stored_text = !matches!(path.as_str(), "/new" | "/p/EVIL/milestones/new");
         assert!(
-            r.body.contains("&#60;script&#62;") || r.body.contains("&lt;script&gt;"),
+            !shows_stored_text
+                || r.body.contains("&#60;script&#62;")
+                || r.body.contains("&lt;script&gt;"),
             "{path}: hostile text not shown"
         );
         assert_no_injection(path, &r.body);
@@ -401,4 +418,223 @@ fn the_injection_check_catches_what_it_should() {
     assert_no_injection("test", "<p>&lt;img onerror=alert(1)&gt; javascript:x</p>");
     assert_no_injection("test", "<a class=\"card-link\" href=\"/t/A-1\">done=</a>");
     assert_no_injection("test", "<p title=\"javascript: onerror=x\">");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 3: forms and the write guard.
+
+/// A route from `web::ROUTES` with its placeholders filled in for the hostile database.
+fn concrete(route: &str, milestone: i64) -> String {
+    route
+        .replace("{KEY-N}", "EVIL-1")
+        .replace("{KEY}", "EVIL")
+        .replace("{id}", &milestone.to_string())
+}
+
+fn post_routes() -> Vec<&'static str> {
+    let routes: Vec<&str> = phaseboard::web::ROUTES
+        .iter()
+        .filter(|(_, methods, _)| methods.split(", ").any(|m| m == "POST"))
+        .map(|(path, _, _)| *path)
+        .collect();
+    assert!(routes.len() >= 7, "too few POST routes: {routes:?}");
+    routes
+}
+
+async fn activity_rows(router_db: &sqlx::SqlitePool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM activity")
+        .fetch_one(router_db)
+        .await
+        .unwrap()
+}
+
+/// A forged request: (`Origin`, `Sec-Fetch-Site`, header token, form token).
+type Forgery<'a> = (
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+);
+
+#[tokio::test]
+async fn forged_requests_to_every_write_route_are_refused() {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    let (_dir, repo, router) = common::app().await;
+    repo.create_project(phaseboard::repo::NewProject {
+        key: "EVIL".into(),
+        name: "x".into(),
+        description: None,
+    })
+    .await
+    .unwrap();
+    let m = repo
+        .create_milestone(
+            "EVIL",
+            phaseboard::repo::NewMilestone {
+                name: "m".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+    repo.create_task(
+        "EVIL",
+        phaseboard::repo::NewTask {
+            title: "t".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let before = activity_rows(repo.pool()).await;
+    let own = format!("http://{}", common::own_host());
+    let token = common::token();
+    let wrong = phaseboard::web::CsrfToken::generate().unwrap();
+    let body = "key=NEW&name=x&title=x&stage=Done&version=1";
+    let forgeries: [Forgery; 7] = [
+        // A cross-site form post: the browser sends the attacker's Origin, no token.
+        (Some("http://evil.example"), Some("cross-site"), None, None),
+        // Even with a stolen-looking token, a foreign or missing Origin fails.
+        (
+            Some("http://evil.example"),
+            None,
+            Some(token.as_str()),
+            None,
+        ),
+        (None, None, None, Some(token.as_str())),
+        (Some("null"), None, None, Some(token.as_str())),
+        // Our Origin, but no token or a wrong one.
+        (Some(own.as_str()), None, None, None),
+        (Some(own.as_str()), None, Some(wrong.as_str()), None),
+        (Some(own.as_str()), None, None, Some(wrong.as_str())),
+    ];
+    for route in post_routes() {
+        let path = concrete(route, m);
+        for (i, (origin, site, header, field)) in forgeries.iter().enumerate() {
+            let mut req = Request::post(&path)
+                .header("host", common::own_host())
+                .header("content-type", "application/x-www-form-urlencoded");
+            if let Some(o) = origin {
+                req = req.header("origin", *o);
+            }
+            if let Some(s) = site {
+                req = req.header("sec-fetch-site", *s);
+            }
+            if let Some(h) = header {
+                req = req.header("x-phaseboard-csrf", *h);
+            }
+            let body = match field {
+                Some(t) => format!("{body}&_csrf={t}"),
+                None => body.to_string(),
+            };
+            let r = common::send(&router, req.body(Body::from(body)).unwrap()).await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{route} forgery {i}");
+        }
+        // The control: a real request reaches the handler (so the sweep hits real routes).
+        let r = common::post_form(&router, &path, &[("name", "")]).await;
+        assert!(
+            ![
+                StatusCode::FORBIDDEN,
+                StatusCode::NOT_FOUND,
+                StatusCode::METHOD_NOT_ALLOWED
+            ]
+            .contains(&r.status),
+            "{route}: a genuine request got {}",
+            r.status
+        );
+    }
+    // The controls above only sent invalid input: nothing at all was written.
+    assert_eq!(
+        activity_rows(repo.pool()).await,
+        before,
+        "a write got through"
+    );
+}
+
+#[tokio::test]
+async fn read_only_routes_take_no_post() {
+    use axum::http::StatusCode;
+    let (_dir, repo, router) = common::app().await;
+    repo.create_project(phaseboard::repo::NewProject {
+        key: "EVIL".into(),
+        name: "x".into(),
+        description: None,
+    })
+    .await
+    .unwrap();
+    for (route, methods, _) in phaseboard::web::ROUTES {
+        if methods.contains("POST") {
+            continue;
+        }
+        let r = common::post_form(&router, &concrete(route, 1), &[("x", "1")]).await;
+        assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED, "POST {route}");
+    }
+}
+
+#[tokio::test]
+async fn refused_forms_do_not_let_input_inject_markup() {
+    // A 400 or 409 page shows the input again: it must be escaped like stored text.
+    let (_dir, router, m) = hostile_db().await;
+    let h = hostile();
+    let m_s = m.to_string();
+    let cases: Vec<(String, Vec<(&str, &str)>)> = vec![
+        // Invalid (an empty or control-character title) and every field hostile.
+        (
+            "/p/EVIL/new".into(),
+            vec![
+                ("title", "\u{1}"),
+                ("description", &h),
+                ("stage", &h),
+                ("milestone", &h),
+                ("priority", &h),
+                ("due_date", &h),
+                ("tags", &h),
+            ],
+        ),
+        (
+            "/t/EVIL-1/edit".into(),
+            vec![
+                ("title", &h),
+                ("description", &h),
+                ("tags", &h),
+                ("version", "1"),
+            ],
+        ),
+        (
+            "/new".into(),
+            vec![("key", &h), ("name", &h), ("description", &h)],
+        ),
+        ("/p/EVIL/edit".into(), vec![("name", &h), ("version", "1")]),
+        (
+            "/p/EVIL/milestones/new".into(),
+            vec![("name", &h), ("due_date", &h), ("description", &h)],
+        ),
+        (
+            format!("/m/{m_s}/edit"),
+            vec![("name", &h), ("due_date", &h), ("version", "1")],
+        ),
+    ];
+    for (path, fields) in &cases {
+        let r = common::post_form(&router, path, fields).await;
+        assert!(
+            r.status.is_client_error(),
+            "{path}: {} {}",
+            r.status,
+            r.body
+        );
+        assert!(
+            r.body.contains("<form class=\"edit-form\""),
+            "{path}: form shown again"
+        );
+        assert_no_injection(path, &r.body);
+    }
+    // A drop answers with plain text, never markup.
+    let r = common::post_form(&router, "/t/EVIL-1/place", &[("stage", &h)]).await;
+    assert!(
+        r.header("content-type").starts_with("text/plain"),
+        "{}",
+        r.body
+    );
 }
