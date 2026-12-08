@@ -9,6 +9,7 @@
   --text: #1c1f24;
   --muted: #5d6470;
   --border: #d6d9df;
+  --field-border: #858c97; /* form controls: at least 3:1 against --surface */
   --accent: #2f5fd0;
   --accent-text: #ffffff;
   --done: #2e7d4f;
@@ -30,6 +31,7 @@
     --text: #e6e8ec;
     --muted: #a0a7b3;
     --border: #3a3f49;
+    --field-border: #6b7280;
     --accent: #8ab0ff;
     --accent-text: #10131a;
     --done: #6fcf97;
@@ -119,6 +121,22 @@ main {
   justify-content: space-between;
   gap: var(--gap);
   margin-bottom: 16px;
+}
+
+/* Keep the head's buttons, links and filter together on the right, next to each other. */
+.page-head h1 {
+  margin-right: auto;
+}
+
+/* A page heading directly above a form (the edit pages). */
+main > h1 {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* The board's project description, between the head and the board. */
+main > .project-desc {
+  margin: 0 0 var(--gap);
 }
 
 .empty {
@@ -294,6 +312,16 @@ main {
   max-width: 100%;
 }
 
+/* Separate the filter from the head's links when they share a line. Extra space (not a
+   divider) so nothing is left dangling when the head wraps. */
+.head-actions:has(+ .filter) {
+  margin-right: var(--gap);
+}
+
+.filter label {
+  color: var(--muted);
+}
+
 .filter select {
   min-width: 0;
   max-width: 100%;
@@ -309,7 +337,7 @@ main {
 .filter button {
   font: inherit;
   padding: 4px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
@@ -541,6 +569,15 @@ time {
     flex: 1 1 100%;
   }
 
+  /* A lone head button keeps its own width instead of stretching. */
+  .page-head > .button {
+    flex: none;
+  }
+
+  .head-actions:has(+ .filter) {
+    margin-right: 0;
+  }
+
   .board {
     grid-auto-flow: row;
     grid-auto-columns: auto;
@@ -597,9 +634,26 @@ time {
 }
 
 .field-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
+}
+
+.field-row > .field {
+  flex: 1 1 150px;
+}
+
+/* Milestone names are long; give that select the most room. */
+.field-row > .field-wide {
+  flex: 2 1 220px;
+}
+
+.edit-form #key {
+  max-width: 14rem;
+}
+
+.edit-form #priority {
+  text-transform: capitalize;
 }
 
 .field label {
@@ -617,7 +671,7 @@ time {
 .edit-form textarea {
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   background: var(--bg);
   color: var(--text);
@@ -660,12 +714,24 @@ time {
   background: var(--surface);
 }
 
+.form-error::first-letter {
+  text-transform: uppercase;
+}
+
 .current {
   max-width: 760px;
   margin-bottom: var(--gap);
-  padding: 4px 16px;
-  border: 1px dashed var(--border);
+  padding: 12px 16px;
+  border: 1px dashed var(--muted);
   border-radius: var(--radius);
+}
+
+.current h2 {
+  margin: 0 0 8px;
+}
+
+.current .fields {
+  margin: 0;
 }
 
 .current-text {
@@ -676,6 +742,10 @@ time {
 
 .field-narrow {
   max-width: 220px;
+}
+
+.page-head-narrow {
+  max-width: 760px;
 }
 
 .head-actions {

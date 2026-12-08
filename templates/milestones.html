@@ -2,7 +2,7 @@
 {% block title %}Milestones · {{ project.key }}{% endblock %}
 {% block crumbs %}<span class="sep">/</span><a href="/p/{{ project.key }}">{{ project.key }}</a><span class="sep">/</span><span>Milestones</span>{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head page-head-narrow">
   <h1>Milestones <span class="project-key">{{ project.key }}</span></h1>
   {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/milestones/new">New milestone</a>{% endif %}
 </div>

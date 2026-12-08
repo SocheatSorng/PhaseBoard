@@ -30,7 +30,7 @@
     <div class="field">
       <label for="stage">Stage</label>
       <select id="stage" name="stage"{% if self.invalid("stage") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
-        {% for s in stages %}<option{% if self.stage_selected(s) %} selected{% endif %}>{{ s }}</option>{% endfor %}
+        {% for s in stages %}<option value="{{ s }}"{% if self.stage_selected(s) %} selected{% endif %}>{{ s }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
@@ -39,7 +39,7 @@
         {% for p in priorities %}<option value="{{ p }}"{% if self.priority_selected(p) %} selected{% endif %}>{{ p }}</option>{% endfor %}
       </select>
     </div>
-    <div class="field">
+    <div class="field field-wide">
       <label for="milestone">Milestone</label>
       <select id="milestone" name="milestone"{% if self.invalid("milestone") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
         <option value="">None</option>

@@ -119,6 +119,50 @@ say so).
 | Your edit overwrites Claude's | Medium | `version` check, `409` with both values shown |
 | Reorder races with an MCP move | Low | `BEGIN IMMEDIATE` write lock; positions renumbered inside the transaction; placement by neighbour key |
 
+## Status (2026-12-08)
+
+All seven slices are built and tested; `./build.ps1` green. Decided or changed while building:
+
+- **Exclusive port bind (PB-19) is not done; it needs your decision.** `socket2` 0.6.5 has no
+  setter for `SO_EXCLUSIVEADDRUSE`, and calling `setsockopt` directly needs `unsafe`, which
+  the project forbids. Options: allow one reviewed `unsafe` call (`windows-sys`), or accept
+  the risk (a program running as you can already read the database file).
+- **Version counter, not `updated_at`**: the slice 2 tests showed two writes in the same
+  millisecond let a stale edit through. Migration `0002_versions.sql` adds `version`.
+- **`Referrer-Policy: same-origin`** instead of `no-referrer`: under `no-referrer` browsers
+  send `Origin: null` on our own form posts, which the guard must refuse. Other sites still
+  get no referrer. Seen working: a real form post in the browser pane on the harness.
+- **Body limit 384 KiB**, not 64 KB: the largest valid task form is about 280 KB.
+- **Drops answer errors as short plain text** (shown by `app.js` via `textContent`), and
+  check the board filter before saving.
+- Bugs found and fixed with tests: a bad board filter made a saved drop look refused; a
+  refused drop did not restore the board (the swap skipped identical HTML; checked in the
+  browser).
+- **Drag-and-drop checked on the harness** with `DragEvent`s dispatched in the page (the
+  pane's automated mouse cannot start an HTML5 drag): across and within columns, a stale
+  drop, the drop marker in light and dark. A real mouse drag is in your manual test.
+- **Safety sweep**: every new page and every 400/409 form page in the XSS sweep; seven
+  forged requests against every `POST` route in `ROUTES`, all `403`, nothing written; both
+  proved to fail on a planted bug.
+- **UI pass** (`phaseboard-ui-designer`, light/dark, 375 and 1280 wide): board head
+  alignment, form-control borders raised to 3:1 contrast, the milestone select no longer
+  cut off, spacing of edit pages and the conflict panel, lone head buttons on phones.
+- **Security review** (security-auditor): no must-fix. Fixed with tests: an archived project
+  could still be renamed (now refused until unarchived, MCP included); tests for the
+  guard's absolute-URI, duplicate-`Host` and declared-length branches; stage options get an
+  explicit `value`; a worst-case full-form body test (which led to the 384 KiB limit).
+
+### For phase 4
+
+- Other Windows accounts signed in on the same PC share loopback: they can load a page, read
+  the token and post. Fine for a single-user PC; record it in the spec's threat model, and
+  decide together with PB-19 (a per-user secret would close it).
+- No request or body-read timeout: a local client can hold connections open. Low; a timeout
+  layer would bound it.
+- Archived projects and milestones are drawn at 75 % opacity, which takes muted text in dark
+  mode to about 4:1. Mute only the name instead.
+- Error messages are lower-case Rust wording ("project NOPE not found").
+
 ## Manual test (you)
 
 Your real data gets migration `0002_versions.sql` the first time the new exe opens it, and an

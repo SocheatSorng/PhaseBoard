@@ -155,7 +155,12 @@ async fn edit_form_is_filled_with_the_task() {
     assert!(b.contains("name=\"title\""));
     assert!(b.contains("value=\"Board page\""));
     assert!(b.contains("Some **detail**.</textarea>"));
-    assert!(b.contains("<option selected>To Do</option>"), "{b}");
+    // An explicit value: the browser would otherwise send the text with whitespace collapsed
+    // (from the phase 3 security review).
+    assert!(
+        b.contains("<option value=\"To Do\" selected>To Do</option>"),
+        "{b}"
+    );
     assert!(b.contains(&format!("<option value=\"{m2}\" selected>")));
     assert!(b.contains("<option value=\"medium\" selected>"));
     assert!(b.contains("value=\"2999-12-31\""));
