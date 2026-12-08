@@ -4,9 +4,8 @@ A local, single-user project tracker in the spirit of Odoo Project: projects, mi
 (one per phase), and tasks on a kanban board. It ships as one Windows `.exe` with a web UI
 for you and an MCP server for Claude, both working on the same SQLite file.
 
-> Status: phase 3: the MCP server for Claude and the web UI work, including editing and
-> drag-and-drop from the browser. Phase 4 (activity, polish, release) is next; see
-> `docs/spec.md`.
+> Status: version 1.0.0 (phase 4: activity, search, purge, keyboard shortcuts and
+> hardening). The phases are in `docs/spec.md`.
 
 ## Safety
 
