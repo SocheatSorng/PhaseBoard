@@ -70,10 +70,17 @@ fn sources() -> Vec<(String, String)> {
 }
 
 #[test]
-fn nothing_is_hard_deleted() {
-    // Only the task<->tag link rows may be deleted (when a task's tags are replaced).
+fn nothing_is_hard_deleted_outside_purge() {
+    // Only the task<->tag link rows may be deleted (when a task's tags are replaced), except
+    // in the purge module, which deletes archived items after a backup (tests/purge.rs).
+    let mut purge_seen = false;
     for (file, code) in sources() {
         let upper = code.to_ascii_uppercase();
+        if Path::new(&file).ends_with("src/repo/purge.rs") {
+            purge_seen = true;
+            assert!(!upper.contains("DROP TABLE"), "{file}: contains DROP TABLE");
+            continue;
+        }
         for (i, _) in upper.match_indices("DELETE FROM") {
             let rest = upper[i + "DELETE FROM".len()..].trim_start();
             assert!(
@@ -83,6 +90,7 @@ fn nothing_is_hard_deleted() {
         }
         assert!(!upper.contains("DROP TABLE"), "{file}: contains DROP TABLE");
     }
+    assert!(purge_seen, "src/repo/purge.rs not found");
 }
 
 #[test]
@@ -94,6 +102,10 @@ fn mcp_has_no_delete_tool() {
             assert!(!n.contains(bad), "MCP tool {n} looks destructive");
         }
     }
+    // Nor can any tool reach a purge indirectly.
+    let mcp =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mcp.rs")).unwrap();
+    assert!(!mcp.contains("purge_"), "src/mcp.rs calls a purge");
 }
 
 #[test]

@@ -4,11 +4,13 @@
 //! - it runs in a transaction started with `BEGIN IMMEDIATE`, so concurrent writers from other
 //!   processes queue on the busy timeout instead of failing on a read-to-write upgrade;
 //! - it records an `activity` row (with the [`Actor`]) in that same transaction;
-//! - nothing is hard-deleted: projects, milestones and tasks are archived.
+//! - nothing is hard-deleted except by a purge (`purge.rs`): projects, milestones and tasks
+//!   are archived, and only an archived one can be purged, from the web UI, after a backup.
 
 mod milestone;
 pub mod model;
 mod project;
+mod purge;
 mod task;
 pub mod validate;
 

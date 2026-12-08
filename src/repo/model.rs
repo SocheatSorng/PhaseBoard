@@ -223,3 +223,29 @@ pub struct TaskFilter {
     pub stage: Option<String>,
     pub include_archived: bool,
 }
+
+/// What a purge will remove, for its confirmation page.
+#[derive(Debug, Clone, Serialize)]
+pub struct PurgePreview {
+    /// What is purged, for headings: "task PLUG-12", "milestone Phase 1", "project PLUG".
+    pub what: String,
+    /// Its title or name.
+    pub name: String,
+    /// The exact text to type to confirm: the key, or the milestone's name.
+    pub confirm: String,
+    /// Milestones removed (a project purge).
+    pub milestones: i64,
+    /// Tasks removed (a task or project purge), or detached from the milestone (a milestone
+    /// purge: they stay, without a milestone).
+    pub tasks: i64,
+    /// Activity rows removed.
+    pub activity: i64,
+}
+
+/// A finished purge.
+#[derive(Debug, Clone)]
+pub struct Purged {
+    pub preview: PurgePreview,
+    /// The copy of the database taken just before.
+    pub backup: std::path::PathBuf,
+}
