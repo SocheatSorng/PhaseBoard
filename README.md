@@ -34,12 +34,68 @@ for you and an MCP server for Claude, both working on the same SQLite file.
 
 ## Install
 
-Needs the Rust toolchain (stable, edition 2024).
+Needs the Rust toolchain (stable, edition 2024). Build the exe, then copy it to a folder of
+its own; these steps use `%LOCALAPPDATA%\Programs\PhaseBoard`:
 
 ```powershell
 git clone https://github.com/SocheatSorng/PhaseBoard.git
 cd PhaseBoard
-cargo build --release
+powershell -NoProfile -File .\build.ps1
+```
+
+```powershell
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs\PhaseBoard"
+```
+
+```powershell
+Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe"
+```
+
+Then register it with Claude Code (see Use with Claude Code below) and start the web UI with
+`phaseboard serve`. `phaseboard version` prints the version you have.
+
+### Upgrade
+
+The same `phaseboard.exe` serves the web UI and runs Claude's MCP server, and a newer version
+may update the database so an older one can no longer open it. So both must change at once:
+
+1. Close everything that runs it: the `phaseboard serve` window, and every Claude Code
+   session (Claude starts the MCP server when a session starts and keeps it running).
+2. Back up the database:
+
+   ```powershell
+   Copy-Item "$env:LOCALAPPDATA\PhaseBoard\phaseboard.db" "$env:LOCALAPPDATA\PhaseBoard\phaseboard-before-upgrade.db"
+   ```
+
+3. Build the new version (`build.ps1`), then keep the old exe next to the new one, in case
+   you need to go back:
+
+   ```powershell
+   Move-Item -Force "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.old.exe"
+   ```
+
+   ```powershell
+   Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe"
+   ```
+
+4. Start a new Claude Code session first (its MCP server should show as connected in
+   `/mcp`), then `phaseboard serve`. If the MCP server fails with "migration ... was
+   previously applied but is missing", an old exe is still in use: check step 3.
+
+### Start with Windows
+
+PhaseBoard never touches your Startup folder itself. To start `serve` when you sign in, run
+this once; it puts a shortcut in your Startup folder that runs it in a minimised window
+(close that window to stop it):
+
+```powershell
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\PhaseBoard.lnk"); $s.TargetPath = "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe"; $s.Arguments = 'serve'; $s.WindowStyle = 7; $s.Save()
+```
+
+To stop starting it with Windows, remove the shortcut:
+
+```powershell
+Remove-Item "$([Environment]::GetFolderPath('Startup'))\PhaseBoard.lnk"
 ```
 
 ## Run
@@ -137,11 +193,11 @@ To use another file (tests do this with a temp file), set `PHASEBOARD_DB` to its
 
 ## Use with Claude Code
 
-Build the exe (see Build below), then register it once for your user, giving the full path
-to `phaseboard.exe` (quote it if it has spaces):
+Install the exe (see Install above), then register it once for your user, giving the full
+path to `phaseboard.exe`:
 
 ```powershell
-claude mcp add --scope user phaseboard -- "C:\Tools\PhaseBoard\phaseboard.exe" mcp
+claude mcp add --scope user phaseboard -- "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" mcp
 ```
 
 `claude mcp list` should then show `phaseboard` as connected. Claude gets these tools:

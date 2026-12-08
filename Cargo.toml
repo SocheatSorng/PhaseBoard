@@ -1,6 +1,6 @@
 [package]
 name = "phaseboard"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 description = "A local, single-user project tracker (projects, milestones, kanban tasks) with an MCP server."
 license = "MIT"

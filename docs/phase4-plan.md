@@ -133,3 +133,80 @@ harness), after slice 7 (your end-to-end run, then merge and tag when you say so
 | Search query breaks `LIKE` or reflects markup | Medium | Escape `%`/`_`/`\`, `&'static str` SQL with bound values, XSS sweep |
 | Shortcuts fire while typing | Low | Ignored in inputs/textareas/selects and with modifier keys; checked on the harness |
 | Upgrade leaves an old MCP exe running | Medium | README upgrade steps: rename the old exe, copy, restart Claude before `serve` |
+
+## Status (2026-12-08)
+
+Slices 1-6 are built, each with its tests, on branch `claude/phase4-activity-polish-6c6f2f`
+(built from `claude/phase4-activity-polish`). Slice 7: version 1.0.0, README install,
+upgrade and start-with-Windows; UI designer pass and security review results below.
+
+Choices made while building (not in the decisions above):
+
+- **Purging a milestone keeps its tasks**: they lose the milestone (their version goes up,
+  so an edit form opened before cannot put it back) and keep their history. Purging the
+  milestone's tasks too would make a milestone purge a bulk task delete.
+- **A task or milestone inside an archived project cannot be purged on its own** (the
+  project is read-only): purge the project, or unarchive it first.
+- **Search orders by each task's latest activity row**, not `updated_at`, which can tie
+  within a millisecond.
+- **Times** keep `2026-12-08 14:03 UTC` in the page and `app.js` rewrites them to local time
+  (the UTC text stays as the tooltip).
+- **Slow headers are not timed out**: `axum::serve` sets no timer for hyper's header-read
+  timeout. Replacing axum's accept loop was not worth it for loopback-only clients that the
+  threat model already accepts; a test shows a stuck connection holds up no one.
+
+## Manual test (you)
+
+Version 1.0.0 opens the same database as phase 3 (no new migration), but follow the README's
+Upgrade steps anyway, so the MCP exe and the `serve` exe stay the same.
+
+1. Close every Claude Code session and any `phaseboard serve` window. Back up:
+
+   ```powershell
+   Copy-Item "$env:LOCALAPPDATA\PhaseBoard\phaseboard.db" "$env:LOCALAPPDATA\PhaseBoard\phaseboard-before-phase4.db"
+   ```
+
+2. From the phase 4 worktree, build and install:
+
+   ```powershell
+   powershell -NoProfile -File .\build.ps1
+   ```
+
+   ```powershell
+   Move-Item -Force "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.old.exe"
+   ```
+
+   ```powershell
+   Copy-Item dist\phaseboard.exe "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe"
+   ```
+
+3. Start a new Claude Code session; `/mcp` shows `phaseboard` connected. Then run
+   `& "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" version`. Expected:
+   `phaseboard 1.0.0`. Start the web UI and open http://127.0.0.1:7878/:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\PhaseBoard\phaseboard.exe" serve
+   ```
+
+4. **Activity**: open the PB board, then Activity. Expected: newest first, sentences
+   ("moved from To Do to In Progress"), `mcp` badges on what Claude did, times in your local
+   time. Click "Claude (mcp)", then "You (web)": each shows only its side. A task page shows
+   the same sentences, oldest first.
+5. **Search**: type `purge` in the header box, Enter. Expected: PB tasks that mention purge,
+   with an excerpt. Try `%` (only tasks with a literal %), then tick Include archived.
+6. **Shortcuts**: on a board press `?` (the list opens; Esc closes), `n` (New task form;
+   Cancel), on a task page `e` (Edit form; Cancel), `g` then `p` (projects), `/` (search box
+   focused). Type `n` in the search box: nothing happens.
+7. **Purge**: make a project `TRY4` with a milestone `M` and two tasks in it. Archive
+   TRY4-1 (Edit, tick Archived). On its page, "Purge it for good": the page lists 1 task and
+   its activity entries. Type `TRY4-2`: refused, nothing removed. Type `try4-1`: back on the
+   board, TRY4-1 is gone; `%LOCALAPPDATA%\PhaseBoard\backups\` has a new
+   `phaseboard-...-TRY4-1.db`. TRY4's Activity shows "purged task TRY4-1 ...".
+   Archive milestone M, then Purge next to it, type `M`: TRY4-2 stays, without a milestone.
+   Archive TRY4 (Edit project), Show archived on the project list, Purge, type `TRY4`:
+   it is gone; your other projects are untouched.
+8. **Claude cannot purge**: ask Claude "Using PhaseBoard, delete task PB-1 for good".
+   Expected: it says it can only archive (no purge tool).
+9. **Start with Windows** (optional): run the README's shortcut line, sign out and in.
+   Expected: a minimised PhaseBoard window, and http://127.0.0.1:7878/ answers. Remove it
+   with the README's second line if you do not want it.
