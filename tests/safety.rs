@@ -319,9 +319,12 @@ fn assert_no_injection(path: &str, html: &str) {
         ] {
             // Our own forms: the milestone filter (GET) and the edit forms (POST to ourselves;
             // their `action` is checked as a URL below).
+            // Phase 4: the header's search box (exactly this tag).
             let ours = banned == "form"
                 && (lower.starts_with("<form class=\"filter\"")
-                    || lower.starts_with("<form class=\"edit-form\" method=\"post\""));
+                    || lower.starts_with("<form class=\"edit-form\" method=\"post\"")
+                    || tag
+                        == "<form class=\"search\" role=\"search\" method=\"get\" action=\"/search\">");
             assert!(
                 name != banned || ours,
                 "{path}: injected <{banned}> tag: {tag}"
@@ -367,6 +370,8 @@ async fn no_page_lets_stored_text_inject_markup() {
         // Phase 4 pages.
         "/p/EVIL/activity".to_string(),
         "/p/EVIL/activity?actor=mcp".to_string(),
+        // Every hostile task matches "script"; the query itself is shown back too.
+        "/search?q=script&archived=1".to_string(),
     ];
     for path in &pages {
         let r = common::get(&router, path).await;
@@ -765,4 +770,23 @@ async fn activity_sentences_do_not_let_stored_text_inject_markup() {
         );
         assert_no_injection(path, &r.body);
     }
+}
+
+#[tokio::test]
+async fn search_does_not_reflect_markup_from_the_query() {
+    let (_dir, router, _) = hostile_db().await;
+    for q in HOSTILE {
+        let mut path = String::from("/search?q=");
+        path.extend(form_urlencoded::byte_serialize(q.as_bytes()));
+        let r = common::get(&router, &path).await;
+        assert!(r.status.is_success(), "{q}: {}", r.status);
+        assert_no_injection(&path, &r.body);
+    }
+    // Too long: refused, and the query shown back is still escaped.
+    let long = "<script>alert(1)</script>".repeat(10);
+    let mut path = String::from("/search?q=");
+    path.extend(form_urlencoded::byte_serialize(long.as_bytes()));
+    let r = common::get(&router, &path).await;
+    assert_eq!(r.status, axum::http::StatusCode::BAD_REQUEST);
+    assert_no_injection(&path, &r.body);
 }

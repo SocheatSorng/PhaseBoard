@@ -14,6 +14,7 @@ mod guard;
 pub mod markdown;
 mod pages;
 mod purge;
+mod search;
 
 use std::io;
 use std::sync::Arc;
@@ -36,6 +37,11 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "Projects with open/done task counts; `?archived=1` shows archived ones",
     ),
     ("/new", "GET, POST", "New project form / create it"),
+    (
+        "/search",
+        "GET",
+        "Search tasks in all projects (`?q=`; `?archived=1` includes archived)",
+    ),
     (
         "/p/{KEY}",
         "GET",
@@ -167,6 +173,7 @@ struct AppState {
 pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
     let routes = Router::new()
         .route("/", get(pages::projects))
+        .route("/search", get(search::search))
         .route(
             "/new",
             get(forms::new_project_form).post(forms::create_project),

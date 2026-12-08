@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if searched %}Search: {{ q }}{% else %}Search{% endif %}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><span>Search</span>{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form class="filter" method="get" action="/search">
+  <label for="q">Tasks containing</label>
+  <input id="q" name="q" type="search" maxlength="{{ max }}" value="{{ q }}"{% if error.is_some() %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  <span class="field-check"><input id="archived" name="archived" type="checkbox" value="1"{% if archived %} checked{% endif %}> <label for="archived">Include archived</label></span>
+  <button type="submit">Search</button>
+</form>
+{% if let Some(e) = error %}<p class="form-error" role="alert" id="form-error">{{ e }}</p>{% endif %}
+{% if searched %}
+{% if hits.is_empty() %}
+<p class="empty">No tasks contain “{{ q }}”{% if !archived %} (archived ones were not searched){% endif %}.</p>
+{% else %}
+<p class="hint">{{ hits.len() }} task{% if hits.len() != 1 %}s{% endif %}, most recently changed first{% if hits.len() as i64 >= limit %}; only the first {{ limit }} are shown{% endif %}.</p>
+<ol class="search-results">
+  {% for h in hits %}
+  <li class="search-hit{% if h.archived %} is-archived{% endif %}">
+    <a href="/t/{{ h.key }}"><span class="card-key">{{ h.key }}</span> <span class="hit-title">{{ h.title }}</span></a>
+    <p class="hit-meta"><span title="{{ h.project_name }}">{{ h.project_key }}</span> · {{ h.stage }}{% if h.done %} <span class="badge badge-done">done</span>{% endif %}{% if h.archived %} <span class="badge">Archived</span>{% endif %}</p>
+    {% if !h.excerpt.is_empty() %}<p class="hit-excerpt">{{ h.excerpt }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endif %}
+{% endblock %}

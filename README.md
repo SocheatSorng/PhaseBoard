@@ -63,6 +63,10 @@ Editing works like it does for Claude, and every change is logged as `web`:
   and Edit (name, description, due date, archive).
 - **Tasks**: New task on a board; Edit on a task page changes every field, including the
   stage, the tags (one field, separated by commas) and archived.
+- **Search**: the box at the top of every page finds tasks in all projects whose key,
+  title, description or tags contain what you type (any case; `%` and `_` are plain
+  characters). Most recently changed first, up to 50; archived tasks and projects only
+  with Include archived.
 - **Activity**: a task page lists its changes, and Activity on a board lists the project's
   latest 200, newest first, each as a sentence ("moved from To Do to Done", "tags: +ui
   −old") with who made it: `web` (you) or `mcp` (Claude). Filter by either. Times show in
@@ -85,6 +89,7 @@ Editing works like it does for Claude, and every change is logged as `web`:
 | ---- | ------- | ------------ |
 | `/` | GET | Projects with open/done task counts; `?archived=1` shows archived ones |
 | `/new` | GET, POST | New project form / create it |
+| `/search` | GET | Search tasks in all projects (`?q=`; `?archived=1` includes archived) |
 | `/p/{KEY}` | GET | Board: a column per stage; `?milestone={id}` filters |
 | `/p/{KEY}/board` | GET | The board columns alone (auto-refresh) |
 | `/p/{KEY}/edit` | GET, POST | Edit project: name, description, archived |

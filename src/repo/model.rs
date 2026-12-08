@@ -249,3 +249,20 @@ pub struct Purged {
     /// The copy of the database taken just before.
     pub backup: std::path::PathBuf,
 }
+
+/// One search result.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SearchHit {
+    /// The task key, e.g. `PLUG-12`.
+    pub key: String,
+    pub title: String,
+    pub project_key: String,
+    pub project_name: String,
+    pub stage: String,
+    pub done: bool,
+    /// The task or its project is archived (only listed when asked).
+    pub archived: bool,
+    /// The description, kept for the excerpt (not shown whole).
+    #[serde(skip)]
+    pub description: String,
+}

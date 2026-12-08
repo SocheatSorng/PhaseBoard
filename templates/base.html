@@ -13,6 +13,10 @@
 <header class="top">
   <a class="brand" href="/">PhaseBoard</a>
   <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}{% endblock %}</nav>
+  <form class="search" role="search" method="get" action="/search">
+    <label class="visually-hidden" for="site-q">Search tasks</label>
+    <input id="site-q" name="q" type="search" maxlength="200" placeholder="Search tasks" autocomplete="off">
+  </form>
 </header>
 <main>
 {% block content %}{% endblock %}

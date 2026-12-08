@@ -11,6 +11,7 @@ mod milestone;
 pub mod model;
 mod project;
 mod purge;
+pub mod search;
 mod task;
 pub mod validate;
 
