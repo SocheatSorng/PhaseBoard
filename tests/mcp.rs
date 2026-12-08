@@ -198,12 +198,12 @@ async fn bad_input_comes_back_as_clear_tool_errors() {
         .tool("create_project", json!({"key": "p-1", "name": "x"}))
         .await
         .unwrap_err();
-    assert!(e.contains("project key must be"), "{e}");
+    assert!(e.contains("Project key must be"), "{e}");
     let e = c
         .tool("create_task", json!({"project_key": "NOPE", "title": "x"}))
         .await
         .unwrap_err();
-    assert_eq!(e, "project NOPE not found");
+    assert_eq!(e, "Project NOPE not found");
     let e = c
         .tool(
             "create_project",

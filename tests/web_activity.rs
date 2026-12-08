@@ -125,3 +125,13 @@ async fn purges_and_unknown_kinds_are_listed() {
         "no link to a purged task"
     );
 }
+
+#[tokio::test]
+async fn error_messages_are_sentences() {
+    let (_dir, _repo, router) = common::app().await;
+    let r = get(&router, "/p/NOPE").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert!(r.body.contains("Project NOPE not found"), "{}", r.body);
+    let r = get(&router, "/t/NOPE-1/purge").await;
+    assert!(r.body.contains("Task NOPE-1 not found"), "{}", r.body);
+}

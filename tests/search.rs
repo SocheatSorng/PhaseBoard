@@ -137,7 +137,7 @@ async fn long_queries_are_refused() {
     assert!(repo.search_tasks(&"é".repeat(200), false).await.is_ok());
     let r = get(&router, &format!("/search?q={long}")).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    assert!(r.body.contains("search must be at most 200 characters"));
+    assert!(r.body.contains("Search must be at most 200 characters"));
     assert!(r.body.contains("aria-invalid=\"true\""));
 }
 

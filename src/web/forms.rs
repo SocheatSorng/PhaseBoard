@@ -27,7 +27,7 @@ const PRIORITIES: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
 type SaveResult = Result<Response, PageError>;
 
 /// The field a repository message is about, so the form can mark it. Messages start with the
-/// field name ("title must not be empty") except a few written as sentences.
+/// field name ("Title must not be empty") except a few written as other sentences.
 fn field_of(message: &str) -> &'static str {
     const FIELDS: [&str; 8] = [
         "title",
@@ -39,6 +39,12 @@ fn field_of(message: &str) -> &'static str {
         "name",
         "key",
     ];
+    let mut chars = message.chars();
+    let lowered: String = match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    };
+    let message = lowered.as_str();
     if message.contains("has no stage") {
         return "stage";
     }
@@ -801,6 +807,8 @@ mod tests {
     #[test]
     fn messages_are_matched_to_their_field() {
         assert_eq!(field_of("title must not be empty"), "title");
+        assert_eq!(field_of("Title must not be empty"), "title", "as shown");
+        assert_eq!(field_of("Project key must be 2 to 10 letters"), "key");
         assert_eq!(
             field_of("due_date must be a date like 2026-12-31"),
             "due_date"

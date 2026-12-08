@@ -78,11 +78,11 @@ pub(super) async fn search(
                 .collect();
             Ok(render(&page)?.into_response())
         }
-        Err(Error::Invalid(m)) => {
+        Err(e @ Error::Invalid(_)) => {
             // Shown back (escaped), cut so the page stays small.
             page.q = page.q.chars().take(SEARCH_MAX).collect();
             page.searched = false;
-            page.error = Some(m);
+            page.error = Some(e.to_string());
             Ok((StatusCode::BAD_REQUEST, render(&page)?).into_response())
         }
         Err(e) => Err(e.into()),

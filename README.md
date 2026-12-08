@@ -25,6 +25,9 @@ for you and an MCP server for Claude, both working on the same SQLite file.
   shown as text, and the result is sanitised (no images, links only to `http`, `https` and
   `mailto`).
 - Your data lives in `%LOCALAPPDATA%\PhaseBoard`, never in this repository.
+- Slow or stuck requests are cut off (a body after 10 s, any request after 30 s). What
+  PhaseBoard does not defend against (port squatting, other Windows accounts on the same
+  PC, programs running as you) is in the threat model in `docs/spec.md`.
 - Claude (over MCP) can create, change, move and archive, but never delete: there is no
   purge tool. Only you can purge an archived item, in the web UI. Every change Claude
   makes is logged as `mcp` in the activity log, next to your own changes (`web`).

@@ -40,9 +40,9 @@ impl PageError {
 impl From<Error> for PageError {
     fn from(e: Error) -> Self {
         match e {
-            Error::Invalid(m) => Self::new(StatusCode::BAD_REQUEST, m),
-            Error::NotFound(what) => Self::new(StatusCode::NOT_FOUND, format!("{what} not found")),
-            Error::Conflict(m) => Self::new(StatusCode::CONFLICT, m),
+            e @ Error::Invalid(_) => Self::new(StatusCode::BAD_REQUEST, e.to_string()),
+            e @ Error::NotFound(_) => Self::new(StatusCode::NOT_FOUND, e.to_string()),
+            e @ Error::Conflict(_) => Self::new(StatusCode::CONFLICT, e.to_string()),
             e @ Error::Changed(_) => Self::new(
                 StatusCode::CONFLICT,
                 format!("{e}. Nothing was saved: reload the page to see the current version."),

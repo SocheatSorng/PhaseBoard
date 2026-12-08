@@ -18,6 +18,7 @@ mod search;
 
 use std::io;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -127,6 +128,18 @@ pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; 
 /// percent-encoded: about 280 KB), small enough that a stray upload cannot fill memory.
 pub const MAX_BODY: usize = 384 * 1024;
 
+/// How long the guard waits for a request body to arrive in full (`408` after).
+pub const BODY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long any request may take, from its headers to the response (`503` after). A write
+/// cut off by it is rolled back, unless it had already been saved.
+///
+/// Reading the headers themselves has no time limit (`axum::serve` sets no timer for
+/// hyper's), so a client that never finishes its headers holds one connection; it does not
+/// slow anyone else (tested). Only programs on this PC can connect, and those are outside
+/// the threat model (`docs/spec.md`).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The secret every state-changing request must carry: 32 random bytes made when the server
 /// starts, as 64 lower-case hex characters. Pages put it in a hidden `_csrf` field and a
 /// `<meta name="csrf-token">` tag; another site cannot read it (same-origin policy), so it
@@ -234,6 +247,7 @@ pub fn protect(routes: Router, port: u16, token: CsrfToken) -> Router {
             guard::GuardConfig { port, token },
             guard::guard,
         ))
+        .layer(middleware::from_fn(guard::time_limit))
         .layer(middleware::map_response(security_headers))
 }
 

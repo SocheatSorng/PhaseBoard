@@ -122,7 +122,7 @@ async fn refused_drops_answer_with_a_short_text() {
             "/t/PLUG-4/place",
             "before=PLUG-1",
             StatusCode::BAD_REQUEST,
-            "stage",
+            "Stage",
         ),
         (
             "/t/PLUG-4/place?milestone=abc",

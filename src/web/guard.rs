@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-use super::{CsrfToken, MAX_BODY};
+use super::{BODY_TIMEOUT, CsrfToken, MAX_BODY, REQUEST_TIMEOUT};
 use crate::net;
 
 /// The header `app.js` sends the token in.
@@ -30,7 +30,8 @@ pub(super) struct GuardConfig {
 /// - `GET` and `HEAD` pass. `POST` needs all of the following, anything else is `405`:
 ///   - exactly one `Origin`, and it is this server (a missing or `null` one is refused);
 ///   - `Sec-Fetch-Site`, when the browser sends it, is `same-origin`;
-///   - a body of at most [`MAX_BODY`] bytes (`413`);
+///   - a body of at most [`MAX_BODY`] bytes (`413`) that arrives within [`BODY_TIMEOUT`]
+///     (`408`);
 ///   - the CSRF token, in the [`CSRF_HEADER`] header or, without that header, as the one
 ///     [`CSRF_FIELD`] field of a urlencoded body. Compared in constant time.
 pub(super) async fn guard(State(cfg): State<GuardConfig>, req: Request, next: Next) -> Response {
@@ -68,8 +69,17 @@ pub(super) async fn guard(State(cfg): State<GuardConfig>, req: Request, next: Ne
     if too_big {
         return payload_too_large();
     }
-    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
-        return payload_too_large();
+    let bytes = match tokio::time::timeout(BODY_TIMEOUT, axum::body::to_bytes(body, MAX_BODY)).await
+    {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) => return payload_too_large(),
+        Err(_) => {
+            return (
+                StatusCode::REQUEST_TIMEOUT,
+                "This request took too long to arrive, so it was refused. Try again.",
+            )
+                .into_response();
+        }
     };
     if !token_ok(&parts.headers, &bytes, &cfg.token) {
         return forbidden(
@@ -79,6 +89,19 @@ pub(super) async fn guard(State(cfg): State<GuardConfig>, req: Request, next: Ne
     }
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await
+}
+
+/// Answers `503` when a request is not done within [`REQUEST_TIMEOUT`]. Runs outside the
+/// guard, so it also limits the guard's own body read (which has its shorter limit).
+pub(super) async fn time_limit(req: Request, next: Next) -> Response {
+    match tokio::time::timeout(REQUEST_TIMEOUT, next.run(req)).await {
+        Ok(res) => res,
+        Err(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PhaseBoard took too long to answer this request. Try again.",
+        )
+            .into_response(),
+    }
 }
 
 fn forbidden(message: &'static str) -> Response {

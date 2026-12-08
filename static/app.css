@@ -257,10 +257,6 @@ main > .project-desc {
   box-shadow: var(--shadow);
 }
 
-.project.is-archived {
-  opacity: 0.75;
-}
-
 .project > a {
   display: flex;
   flex-wrap: wrap;
@@ -774,10 +770,6 @@ time {
   border-radius: var(--radius);
 }
 
-.milestone.is-archived {
-  opacity: 0.75;
-}
-
 .milestone-name {
   font-weight: 600;
 }
@@ -992,4 +984,12 @@ kbd {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Archived items: only the name is muted, so badges, links and counts keep full contrast
+   (--muted is at least 4.5:1 on --surface and --bg, light and dark). */
+.project.is-archived .project-name,
+.milestone.is-archived .milestone-name,
+.search-hit.is-archived .hit-title {
+  color: var(--muted);
 }

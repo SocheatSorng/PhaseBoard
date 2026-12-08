@@ -64,7 +64,7 @@ async fn wrong_or_missing_key_purges_nothing() {
     for fields in [vec![], vec![("confirm", "")], vec![("confirm", "PLUG-5")]] {
         let r = post_form(&router, "/t/PLUG-6/purge", &fields).await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{fields:?}");
-        assert!(r.body.contains("type PLUG-6 exactly"), "{}", r.body);
+        assert!(r.body.contains("Type PLUG-6 exactly"), "{}", r.body);
         assert!(r.body.contains("aria-invalid=\"true\""));
     }
     assert_eq!(tasks(&repo).await, before);

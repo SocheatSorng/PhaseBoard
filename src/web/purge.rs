@@ -68,8 +68,8 @@ impl Place {
     ) -> Result<Response, PageError> {
         match purged {
             Ok(_) => Ok(Redirect::to(&self.done).into_response()),
-            Err(Error::Invalid(m)) => {
-                let page = self.page(app.csrf.as_str(), preview, Some(m));
+            Err(e @ Error::Invalid(_)) => {
+                let page = self.page(app.csrf.as_str(), preview, Some(e.to_string()));
                 Ok((StatusCode::BAD_REQUEST, render(&page)?).into_response())
             }
             Err(e) => Err(e.into()),

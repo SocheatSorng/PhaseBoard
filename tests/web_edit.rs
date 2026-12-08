@@ -104,10 +104,10 @@ async fn an_invalid_new_task_shows_the_form_again_with_the_input() {
     let (_dir, repo, router) = app().await;
     seed(&repo).await;
     for (field, value, message) in [
-        ("title", "   ", "title must not be empty"),
-        ("due_date", "31/12/2030", "due_date must be a date"),
-        ("priority", "huge", "priority must be"),
-        ("milestone", "abc", "milestone must be"),
+        ("title", "   ", "Title must not be empty"),
+        ("due_date", "31/12/2030", "Due_date must be a date"),
+        ("priority", "huge", "Priority must be"),
+        ("milestone", "abc", "Milestone must be"),
         ("stage", "Nowhere", "has no stage"),
     ] {
         let r = post_form(
@@ -562,7 +562,7 @@ async fn creating_and_editing_a_milestone() {
     )
     .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    assert!(r.body.contains("due_date must be a date"));
+    assert!(r.body.contains("Due_date must be a date"));
 }
 
 #[tokio::test]
@@ -582,7 +582,7 @@ async fn milestone_form_errors() {
     assert!(r.body.contains("archived"), "{}", r.body);
     let r = post_form(&router, "/p/PLUG/milestones/new", &[("name", "")]).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    assert!(r.body.contains("name must not be empty"));
+    assert!(r.body.contains("Name must not be empty"));
 }
 
 #[tokio::test]

@@ -467,3 +467,18 @@ async fn task_page_marks_web_actor_and_archived_tasks() {
     assert!(r.body.contains("This task is archived"));
     assert!(r.body.contains("No description."));
 }
+
+#[test]
+fn archived_items_are_muted_on_the_name_only() {
+    // Phase 4: opacity on a whole archived row dimmed its badges and muted text below 4.5:1.
+    let css = include_str!("../static/app.css");
+    for rule in css.split('}') {
+        if rule.contains("is-archived") {
+            assert!(
+                !rule.contains("opacity"),
+                "archived rule uses opacity: {rule}"
+            );
+        }
+    }
+    assert!(css.contains(".project.is-archived .project-name"));
+}

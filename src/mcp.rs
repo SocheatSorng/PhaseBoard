@@ -543,7 +543,7 @@ mod tests {
         ));
         assert!(!fail(&db).contains("UNIQUE"));
         let user = Error::Invalid("title must not be empty".into());
-        assert_eq!(fail(&user), "title must not be empty");
+        assert_eq!(fail(&user), "Title must not be empty");
     }
 
     #[test]
