@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Milestones · {{ project.key }}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><a href="/p/{{ project.key }}">{{ project.key }}</a><span class="sep">/</span><span>Milestones</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Milestones <span class="project-key">{{ project.key }}</span></h1>
+  {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/milestones/new">New milestone</a>{% endif %}
+</div>
+{% if milestones.is_empty() %}
+<p class="empty">No milestones yet. A milestone groups tasks, for example one per phase.</p>
+{% else %}
+<ul class="milestones">
+  {% for m in milestones %}
+  <li class="milestone{% if m.archived %} is-archived{% endif %}">
+    <span class="milestone-name">{{ m.name }}</span>
+    {% if m.archived %}<span class="badge">Archived</span>{% endif %}
+    <span class="milestone-due">{% if let Some(d) = m.due_date %}Due {{ d }}{% else %}No due date{% endif %}</span>
+    <a class="milestone-edit" href="/m/{{ m.id }}/edit">Edit</a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

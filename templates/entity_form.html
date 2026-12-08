@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block crumbs %}{% for (href, text) in crumbs %}<span class="sep">/</span>{% if href.is_empty() %}<span>{{ text }}</span>{% else %}<a href="{{ href }}">{{ text }}</a>{% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% if let Some(e) = error %}<p class="form-error" role="alert" id="form-error">{{ e }}</p>{% endif %}
+{% if let Some(c) = current %}
+<section class="current" aria-labelledby="current-heading">
+  <h2 id="current-heading">Current values</h2>
+  <dl class="fields">
+    <dt>Name</dt><dd>{{ c.name }}</dd>
+    {% if show_due %}<dt>Due</dt><dd>{% if let Some(d) = c.due_date %}{{ d }}{% else %}None{% endif %}</dd>{% endif %}
+    <dt>Archived</dt><dd>{% if c.archived %}Yes{% else %}No{% endif %}</dd>
+    <dt>Description</dt><dd>{% if c.description.is_empty() %}None{% else %}<pre class="current-text">{{ c.description }}</pre>{% endif %}</dd>
+  </dl>
+</section>
+{% endif %}
+<form class="edit-form" method="post" action="{{ action }}">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  {% if let Some(v) = version %}<input type="hidden" name="version" value="{{ v }}">{% endif %}
+  {% if show_key %}
+  <div class="field">
+    <label for="key">Key <span class="hint">(2 to 10 letters or digits, starting with a letter; used in task keys like PLUG-12)</span></label>
+    <input id="key" name="key" type="text" required maxlength="10" autocapitalize="characters" value="{{ form.key }}"{% if self.invalid("key") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  {% endif %}
+  <div class="field">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required maxlength="200" value="{{ form.name }}"{% if self.invalid("name") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  {% if show_due %}
+  <div class="field field-narrow">
+    <label for="due_date">Due date</label>
+    <input id="due_date" name="due_date" type="date" value="{{ form.due_date }}"{% if self.invalid("due_date") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  {% endif %}
+  <div class="field">
+    <label for="description">Description</label>
+    <textarea id="description" name="description" rows="6"{% if self.invalid("description") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>{{ form.description }}</textarea>
+  </div>
+  {% if show_archived %}
+  <div class="field field-check">
+    <input id="archived" name="archived" type="checkbox" value="1"{% if form.archived.is_some() %} checked{% endif %}>
+    <label for="archived">Archived <span class="hint">(hidden and read-only; nothing is deleted)</span></label>
+  </div>
+  {% endif %}
+  <div class="form-actions">
+    <button type="submit">{{ submit }}</button>
+    <a href="{{ cancel }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

@@ -338,3 +338,244 @@ async fn the_edit_form_keeps_an_archived_milestone_selectable() {
     .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
 }
+
+// ---------- projects ----------
+
+#[tokio::test]
+async fn creating_a_project_from_the_web() {
+    let (_dir, repo, router) = app().await;
+    let list = get(&router, "/").await.body;
+    assert!(
+        list.contains("href=\"/new\""),
+        "the project list links to the form"
+    );
+    let r = get(&router, "/new").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("action=\"/new\""));
+    assert!(r.body.contains("name=\"key\""));
+    let r = post_form(
+        &router,
+        "/new",
+        &[
+            ("key", "drive"),
+            ("name", "DriveSync"),
+            ("description", "Sync"),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.header("location"), "/p/DRIVE");
+    let p = repo.get_project("DRIVE").await.unwrap();
+    assert_eq!(p.name, "DriveSync");
+    assert_eq!(repo.list_stages("DRIVE").await.unwrap().len(), 5);
+    let log = repo.project_activity("DRIVE").await.unwrap();
+    assert_eq!(log[0].actor, "web");
+    assert_eq!(log[0].kind, "project.created");
+}
+
+#[tokio::test]
+async fn project_form_refusals() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let r = post_form(&router, "/new", &[("key", "plug"), ("name", "Again")]).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert!(r.body.contains("already used"), "{}", r.body);
+    assert!(r.body.contains("value=\"Again\""), "input kept");
+    let r = post_form(&router, "/new", &[("key", "1bad"), ("name", "x")]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body.contains("id=\"key\" name=\"key\""), "{}", r.body);
+    assert!(r.body.contains("aria-invalid=\"true\""), "{}", r.body);
+    let r = post_form(&router, "/new", &[("key", "OK"), ("name", "  ")]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(repo.get_project("OK").await.is_err());
+}
+
+#[tokio::test]
+async fn editing_a_project_and_its_version_check() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let board = get(&router, "/p/PLUG").await.body;
+    assert!(board.contains("href=\"/p/PLUG/edit\""));
+    assert!(board.contains("href=\"/p/PLUG/milestones\""));
+    let opened = repo.get_project("PLUG").await.unwrap().version.to_string();
+    let r = get(&router, "/p/PLUG/edit").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("value=\"PlugPass\""));
+    assert!(
+        r.body
+            .contains(&format!("name=\"version\" value=\"{opened}\""))
+    );
+    assert!(
+        !r.body.contains("name=\"key\""),
+        "the key cannot be changed"
+    );
+    let r = post_form(
+        &router,
+        "/p/PLUG/edit",
+        &[
+            ("name", "PlugPass 2"),
+            ("description", "New"),
+            ("version", &opened),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.header("location"), "/p/PLUG");
+    assert_eq!(repo.get_project("PLUG").await.unwrap().name, "PlugPass 2");
+    // The form opened before that save is now stale.
+    let r = post_form(
+        &router,
+        "/p/PLUG/edit",
+        &[("name", "Mine"), ("version", &opened)],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.body.contains("This project changed since you opened it"),
+        "{}",
+        r.body
+    );
+    assert!(r.body.contains("PlugPass 2"), "current value shown");
+    assert_eq!(repo.get_project("PLUG").await.unwrap().name, "PlugPass 2");
+}
+
+#[tokio::test]
+async fn an_archived_project_can_be_unarchived_from_its_form() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let r = get(&router, "/p/OLD/edit").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(
+        r.body
+            .contains("name=\"archived\" type=\"checkbox\" value=\"1\" checked"),
+        "{}",
+        r.body
+    );
+    let v = repo.get_project("OLD").await.unwrap().version.to_string();
+    let r = post_form(
+        &router,
+        "/p/OLD/edit",
+        &[("name", "Old project"), ("version", &v)],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert!(!repo.get_project("OLD").await.unwrap().archived);
+}
+
+// ---------- milestones ----------
+
+#[tokio::test]
+async fn milestone_list_links_to_its_forms() {
+    let (_dir, repo, router) = app().await;
+    let (m1, m2) = seed(&repo).await;
+    repo.update_milestone(
+        m2,
+        phaseboard::repo::MilestonePatch {
+            due_date: Some(Some("2030-06-30".into())),
+            archived: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let r = get(&router, "/p/plug/milestones").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let b = &r.body;
+    assert!(b.contains("Phase 1: core") && b.contains("Phase 2: web"));
+    assert!(b.contains(&format!("href=\"/m/{m1}/edit\"")));
+    assert!(b.contains(&format!("href=\"/m/{m2}/edit\"")));
+    assert!(b.contains("2030-06-30"));
+    assert!(b.contains("Archived"));
+    assert!(b.contains("href=\"/p/PLUG/milestones/new\""));
+    assert_eq!(
+        get(&router, "/p/NOPE/milestones").await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn creating_and_editing_a_milestone() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    let r = get(&router, "/p/PLUG/milestones/new").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("action=\"/p/PLUG/milestones/new\""));
+    let r = post_form(
+        &router,
+        "/p/PLUG/milestones/new",
+        &[
+            ("name", "Phase 3: edit"),
+            ("due_date", "2031-01-15"),
+            ("description", ""),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.header("location"), "/p/PLUG/milestones");
+    let m = repo
+        .list_milestones("PLUG", false)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|m| m.name == "Phase 3: edit")
+        .unwrap();
+    assert_eq!(m.due_date.as_deref(), Some("2031-01-15"));
+
+    let path = format!("/m/{}/edit", m.id);
+    let r = get(&router, &path).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("value=\"2031-01-15\""));
+    let v = m.version.to_string();
+    let r = post_form(
+        &router,
+        &path,
+        &[
+            ("name", "Phase 3: editing"),
+            ("due_date", ""),
+            ("version", &v),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.header("location"), "/p/PLUG/milestones");
+    let now = repo.get_milestone(m.id).await.unwrap();
+    assert_eq!(now.name, "Phase 3: editing");
+    assert_eq!(now.due_date, None, "cleared");
+    // Stale.
+    let r = post_form(&router, &path, &[("name", "x"), ("version", &v)]).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.body
+            .contains("This milestone changed since you opened it")
+    );
+    // Invalid date.
+    let v = now.version.to_string();
+    let r = post_form(
+        &router,
+        &path,
+        &[("name", "x"), ("due_date", "soon"), ("version", &v)],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body.contains("due_date must be a date"));
+}
+
+#[tokio::test]
+async fn milestone_form_errors() {
+    let (_dir, repo, router) = app().await;
+    seed(&repo).await;
+    assert_eq!(
+        get(&router, "/m/abc/edit").await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        get(&router, "/m/999/edit").await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = post_form(&router, "/p/OLD/milestones/new", &[("name", "x")]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body.contains("archived"), "{}", r.body);
+    let r = post_form(&router, "/p/PLUG/milestones/new", &[("name", "")]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body.contains("name must not be empty"));
+}

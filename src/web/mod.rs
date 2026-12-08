@@ -33,6 +33,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "GET",
         "Projects with open/done task counts; `?archived=1` shows archived ones",
     ),
+    ("/new", "GET, POST", "New project form / create it"),
     (
         "/p/{KEY}",
         "GET",
@@ -43,7 +44,27 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "GET",
         "The board columns alone (auto-refresh)",
     ),
+    (
+        "/p/{KEY}/edit",
+        "GET, POST",
+        "Edit project: name, description, archived",
+    ),
     ("/p/{KEY}/new", "GET, POST", "New task form / create it"),
+    (
+        "/p/{KEY}/milestones",
+        "GET",
+        "Milestones with due dates; links to new/edit",
+    ),
+    (
+        "/p/{KEY}/milestones/new",
+        "GET, POST",
+        "New milestone form / create it",
+    ),
+    (
+        "/m/{id}/edit",
+        "GET, POST",
+        "Edit milestone: name, description, due date, archived",
+    ),
     (
         "/t/{KEY-N}",
         "GET",
@@ -115,6 +136,23 @@ struct AppState {
 pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
     let routes = Router::new()
         .route("/", get(pages::projects))
+        .route(
+            "/new",
+            get(forms::new_project_form).post(forms::create_project),
+        )
+        .route(
+            "/p/{key}/edit",
+            get(forms::edit_project_form).post(forms::update_project),
+        )
+        .route("/p/{key}/milestones", get(forms::milestones))
+        .route(
+            "/p/{key}/milestones/new",
+            get(forms::new_milestone_form).post(forms::create_milestone),
+        )
+        .route(
+            "/m/{id}/edit",
+            get(forms::edit_milestone_form).post(forms::update_milestone),
+        )
         .route("/p/{key}", get(pages::board))
         .route("/p/{key}/board", get(pages::board_fragment))
         .route(

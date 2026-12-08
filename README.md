@@ -50,9 +50,14 @@ visible, so what Claude changes over MCP shows up without reloading.
 | Page | Methods | What it does |
 | ---- | ------- | ------------ |
 | `/` | GET | Projects with open/done task counts; `?archived=1` shows archived ones |
+| `/new` | GET, POST | New project form / create it |
 | `/p/{KEY}` | GET | Board: a column per stage; `?milestone={id}` filters |
 | `/p/{KEY}/board` | GET | The board columns alone (auto-refresh) |
+| `/p/{KEY}/edit` | GET, POST | Edit project: name, description, archived |
 | `/p/{KEY}/new` | GET, POST | New task form / create it |
+| `/p/{KEY}/milestones` | GET | Milestones with due dates; links to new/edit |
+| `/p/{KEY}/milestones/new` | GET, POST | New milestone form / create it |
+| `/m/{id}/edit` | GET, POST | Edit milestone: name, description, due date, archived |
 | `/t/{KEY-N}` | GET | Task: fields, Markdown description, activity |
 | `/t/{KEY-N}/edit` | GET, POST | Edit task: all fields, stage, tags, archived |
 | `/static/app.css` | GET | Stylesheet |

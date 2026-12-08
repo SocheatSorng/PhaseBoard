@@ -3,14 +3,17 @@
 {% block content %}
 <div class="page-head">
   <h1>Projects</h1>
-  {% if show_archived %}
-  <a class="toggle" href="/">Hide archived</a>
-  {% else %}
-  <a class="toggle" href="/?archived=1">Show archived</a>
-  {% endif %}
+  <div class="head-actions">
+    <a class="button" href="/new">New project</a>
+    {% if show_archived %}
+    <a class="toggle" href="/">Hide archived</a>
+    {% else %}
+    <a class="toggle" href="/?archived=1">Show archived</a>
+    {% endif %}
+  </div>
 </div>
 {% if projects.is_empty() %}
-<p class="empty">No projects yet. Ask Claude to create one, for example: “create a PhaseBoard project PLUG for PlugPass”.</p>
+<p class="empty">No projects yet. Create one with New project, or ask Claude, for example: “create a PhaseBoard project PLUG for PlugPass”.</p>
 {% else %}
 <ul class="projects">
   {% for p in projects %}

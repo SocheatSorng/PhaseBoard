@@ -16,7 +16,10 @@ use serde::Deserialize;
 use super::AppState;
 use super::pages::{PageError, PageResult, render};
 use crate::error::Error;
-use crate::repo::{NewTask, Priority, Project, Task, TaskPatch};
+use crate::repo::{
+    Milestone, MilestonePatch, NewMilestone, NewProject, NewTask, Priority, Project, ProjectPatch,
+    Task, TaskPatch,
+};
 
 /// Priorities in the order the form offers them.
 const PRIORITIES: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
@@ -377,6 +380,418 @@ pub(super) async fn update_task(
             Ok(with_status(status, task_form_page(&app, form, ctx).await?))
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Projects and milestones: one form (name, description, and per kind a key, due date or
+// archive box).
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(super) struct EntityForm {
+    key: String,
+    name: String,
+    description: String,
+    due_date: String,
+    archived: Option<String>,
+    version: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    NewProject,
+    Project,
+    NewMilestone,
+    Milestone,
+}
+
+/// The saved values, shown next to the form when a save was refused because they changed.
+struct Current {
+    name: String,
+    description: String,
+    due_date: Option<String>,
+    archived: bool,
+}
+
+#[derive(Template)]
+#[template(path = "entity_form.html")]
+struct EntityFormPage {
+    csrf: String,
+    heading: String,
+    /// Breadcrumb links: (href, text); the last one is shown as plain text.
+    crumbs: Vec<(String, String)>,
+    action: String,
+    cancel: String,
+    submit: &'static str,
+    show_key: bool,
+    show_due: bool,
+    show_archived: bool,
+    form: EntityForm,
+    version: Option<i64>,
+    error: Option<String>,
+    error_field: &'static str,
+    current: Option<Current>,
+}
+
+impl EntityFormPage {
+    fn invalid(&self, field: &str) -> bool {
+        self.error.is_some() && self.error_field == field
+    }
+}
+
+/// Everything about an entity form page except the form and its outcome.
+struct EntityContext {
+    kind: Kind,
+    project_key: String,
+    milestone: Option<(i64, String)>,
+}
+
+impl EntityContext {
+    fn page(
+        &self,
+        csrf: &str,
+        form: EntityForm,
+        version: Option<i64>,
+        error: Option<String>,
+        current: Option<Current>,
+    ) -> EntityFormPage {
+        let key = &self.project_key;
+        let mut crumbs = Vec::new();
+        if self.kind != Kind::NewProject {
+            crumbs.push((format!("/p/{key}"), key.clone()));
+        }
+        if matches!(self.kind, Kind::NewMilestone | Kind::Milestone) {
+            crumbs.push((format!("/p/{key}/milestones"), "Milestones".into()));
+        }
+        let (heading, last, action, cancel, submit) = match (self.kind, &self.milestone) {
+            (Kind::NewProject, _) => (
+                "New project".to_string(),
+                "New project",
+                "/new".to_string(),
+                "/".to_string(),
+                "Create project",
+            ),
+            (Kind::Project, _) => (
+                format!("Edit project {key}"),
+                "Edit",
+                format!("/p/{key}/edit"),
+                format!("/p/{key}"),
+                "Save",
+            ),
+            (Kind::NewMilestone, _) => (
+                format!("New milestone in {key}"),
+                "New milestone",
+                format!("/p/{key}/milestones/new"),
+                format!("/p/{key}/milestones"),
+                "Create milestone",
+            ),
+            (Kind::Milestone, m) => {
+                let (id, name) = m.clone().unwrap_or_default();
+                (
+                    format!("Edit milestone {name}"),
+                    "Edit",
+                    format!("/m/{id}/edit"),
+                    format!("/p/{key}/milestones"),
+                    "Save",
+                )
+            }
+        };
+        crumbs.push((String::new(), last.to_string()));
+        EntityFormPage {
+            csrf: csrf.to_string(),
+            heading,
+            crumbs,
+            action,
+            cancel,
+            submit,
+            show_key: self.kind == Kind::NewProject,
+            show_due: matches!(self.kind, Kind::NewMilestone | Kind::Milestone),
+            show_archived: matches!(self.kind, Kind::Project | Kind::Milestone),
+            error_field: error.as_deref().map_or("", field_of),
+            form,
+            version,
+            error,
+            current,
+        }
+    }
+
+    /// The answer to a save: `303` to `done` on success, the form again on a refusal.
+    fn answer<T>(
+        &self,
+        app: &AppState,
+        saved: Result<T, Error>,
+        form: EntityForm,
+        version: Option<i64>,
+        current: Option<(i64, Current)>,
+        done: &str,
+    ) -> SaveResult {
+        let Err(e) = saved else {
+            return Ok(Redirect::to(done).into_response());
+        };
+        let Some(status) = refusal_status(&e) else {
+            return Err(e.into());
+        };
+        let csrf = app.csrf.as_str();
+        let page = match (&e, current) {
+            (Error::Changed(_), Some((now_version, now))) => {
+                let what = if self.kind == Kind::Project {
+                    "project"
+                } else {
+                    "milestone"
+                };
+                self.page(
+                    csrf,
+                    form,
+                    Some(now_version),
+                    Some(format!(
+                        "This {what} changed since you opened it, so nothing was saved. Its \
+                         current values are below; save again to replace them with yours."
+                    )),
+                    Some(now),
+                )
+            }
+            _ => self.page(csrf, form, version, Some(e.to_string()), None),
+        };
+        Ok(with_status(status, render(&page)?))
+    }
+}
+
+fn project_current(p: Project) -> (i64, Current) {
+    (
+        p.version,
+        Current {
+            name: p.name,
+            description: p.description,
+            due_date: None,
+            archived: p.archived,
+        },
+    )
+}
+
+fn milestone_current(m: Milestone) -> (i64, Current) {
+    (
+        m.version,
+        Current {
+            name: m.name,
+            description: m.description,
+            due_date: m.due_date,
+            archived: m.archived,
+        },
+    )
+}
+
+pub(super) async fn new_project_form(State(app): State<AppState>) -> PageResult {
+    let ctx = EntityContext {
+        kind: Kind::NewProject,
+        project_key: String::new(),
+        milestone: None,
+    };
+    render(&ctx.page(app.csrf.as_str(), EntityForm::default(), None, None, None))
+}
+
+pub(super) async fn create_project(
+    State(app): State<AppState>,
+    Form(form): Form<EntityForm>,
+) -> SaveResult {
+    let saved = app
+        .repo
+        .create_project(NewProject {
+            key: form.key.clone(),
+            name: form.name.clone(),
+            description: Some(form.description.clone()),
+        })
+        .await;
+    let done = saved
+        .as_ref()
+        .map_or_else(|_| String::new(), |p| format!("/p/{}", p.key));
+    let ctx = EntityContext {
+        kind: Kind::NewProject,
+        project_key: String::new(),
+        milestone: None,
+    };
+    ctx.answer(&app, saved, form, None, None, &done)
+}
+
+pub(super) async fn edit_project_form(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+) -> PageResult {
+    let p = app.repo.get_project(&key).await?;
+    let form = EntityForm {
+        name: p.name.clone(),
+        description: p.description.clone(),
+        archived: p.archived.then(|| "1".into()),
+        ..EntityForm::default()
+    };
+    let ctx = EntityContext {
+        kind: Kind::Project,
+        project_key: p.key,
+        milestone: None,
+    };
+    render(&ctx.page(app.csrf.as_str(), form, Some(p.version), None, None))
+}
+
+pub(super) async fn update_project(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+    Form(form): Form<EntityForm>,
+) -> SaveResult {
+    let p = app.repo.get_project(&key).await?;
+    let version = parse_version(form.version.as_deref())?;
+    let saved = app
+        .repo
+        .update_project(
+            &p.key,
+            ProjectPatch {
+                name: Some(form.name.clone()),
+                description: Some(form.description.clone()),
+                archived: Some(form.archived.is_some()),
+                expected_version: Some(version),
+            },
+        )
+        .await;
+    let current = match &saved {
+        Err(Error::Changed(_)) => Some(project_current(app.repo.get_project(&p.key).await?)),
+        _ => None,
+    };
+    let ctx = EntityContext {
+        kind: Kind::Project,
+        project_key: p.key.clone(),
+        milestone: None,
+    };
+    let done = format!("/p/{}", p.key);
+    ctx.answer(&app, saved, form, Some(version), current, &done)
+}
+
+struct MilestoneRow {
+    id: i64,
+    name: String,
+    due_date: Option<String>,
+    archived: bool,
+}
+
+#[derive(Template)]
+#[template(path = "milestones.html")]
+struct MilestonesPage {
+    project: Project,
+    milestones: Vec<MilestoneRow>,
+}
+
+pub(super) async fn milestones(State(app): State<AppState>, Path(key): Path<String>) -> PageResult {
+    let project = app.repo.get_project(&key).await?;
+    let milestones = app
+        .repo
+        .list_milestones(&project.key, true)
+        .await?
+        .into_iter()
+        .map(|m| MilestoneRow {
+            id: m.id,
+            name: m.name,
+            due_date: m.due_date,
+            archived: m.archived,
+        })
+        .collect();
+    render(&MilestonesPage {
+        project,
+        milestones,
+    })
+}
+
+pub(super) async fn new_milestone_form(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+) -> PageResult {
+    let p = app.repo.get_project(&key).await?;
+    let ctx = EntityContext {
+        kind: Kind::NewMilestone,
+        project_key: p.key,
+        milestone: None,
+    };
+    render(&ctx.page(app.csrf.as_str(), EntityForm::default(), None, None, None))
+}
+
+pub(super) async fn create_milestone(
+    State(app): State<AppState>,
+    Path(key): Path<String>,
+    Form(form): Form<EntityForm>,
+) -> SaveResult {
+    let p = app.repo.get_project(&key).await?;
+    let saved = app
+        .repo
+        .create_milestone(
+            &p.key,
+            NewMilestone {
+                name: form.name.clone(),
+                description: Some(form.description.clone()),
+                due_date: optional(&form.due_date),
+            },
+        )
+        .await;
+    let ctx = EntityContext {
+        kind: Kind::NewMilestone,
+        project_key: p.key.clone(),
+        milestone: None,
+    };
+    let done = format!("/p/{}/milestones", p.key);
+    ctx.answer(&app, saved, form, None, None, &done)
+}
+
+fn milestone_id(raw: &str) -> Result<i64, PageError> {
+    raw.parse()
+        .map_err(|_| PageError::new(StatusCode::BAD_REQUEST, "milestone id must be a number"))
+}
+
+pub(super) async fn edit_milestone_form(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> PageResult {
+    let m = app.repo.get_milestone(milestone_id(&id)?).await?;
+    let form = EntityForm {
+        name: m.name.clone(),
+        description: m.description.clone(),
+        due_date: m.due_date.clone().unwrap_or_default(),
+        archived: m.archived.then(|| "1".into()),
+        ..EntityForm::default()
+    };
+    let ctx = EntityContext {
+        kind: Kind::Milestone,
+        project_key: m.project_key.clone(),
+        milestone: Some((m.id, m.name)),
+    };
+    render(&ctx.page(app.csrf.as_str(), form, Some(m.version), None, None))
+}
+
+pub(super) async fn update_milestone(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    Form(form): Form<EntityForm>,
+) -> SaveResult {
+    let m = app.repo.get_milestone(milestone_id(&id)?).await?;
+    let version = parse_version(form.version.as_deref())?;
+    let saved = app
+        .repo
+        .update_milestone(
+            m.id,
+            MilestonePatch {
+                name: Some(form.name.clone()),
+                description: Some(form.description.clone()),
+                due_date: Some(optional(&form.due_date)),
+                archived: Some(form.archived.is_some()),
+                expected_version: Some(version),
+            },
+        )
+        .await;
+    let current = match &saved {
+        Err(Error::Changed(_)) => Some(milestone_current(app.repo.get_milestone(m.id).await?)),
+        _ => None,
+    };
+    let ctx = EntityContext {
+        kind: Kind::Milestone,
+        project_key: m.project_key.clone(),
+        milestone: Some((m.id, m.name)),
+    };
+    let done = format!("/p/{}/milestones", m.project_key);
+    ctx.answer(&app, saved, form, Some(version), current, &done)
 }
 
 #[cfg(test)]

@@ -673,3 +673,51 @@ time {
   white-space: pre-wrap;
   font: inherit;
 }
+
+.field-narrow {
+  max-width: 220px;
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.milestone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.milestone.is-archived {
+  opacity: 0.75;
+}
+
+.milestone-name {
+  font-weight: 600;
+}
+
+.milestone-due {
+  color: var(--muted);
+}
+
+.milestone-edit {
+  margin-left: auto;
+}
