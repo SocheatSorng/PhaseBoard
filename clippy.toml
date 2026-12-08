@@ -1,3 +1,6 @@
-# unwrap/expect are denied in the app (Cargo.toml lints) but fine inside tests.
+# unwrap/expect/panic and indexing are denied in the app (Cargo.toml lints, and the
+# Security workflow's clippy run) but fine inside tests.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

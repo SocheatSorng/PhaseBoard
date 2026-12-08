@@ -145,8 +145,10 @@ pub fn date(field: &str, raw: &str) -> Result<String> {
             shown(raw)
         ))
     };
-    let bytes = value.as_bytes();
-    if !value.is_ascii() || bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    let &[_, _, _, _, b'-', _, _, b'-', _, _] = value.as_bytes() else {
+        return Err(bad());
+    };
+    if !value.is_ascii() {
         return Err(bad());
     }
     let num = |part: &str| -> Option<u32> {
@@ -253,6 +255,10 @@ mod tests {
             "2026-01-32",
             "+026-01-01",
             "2é6-01-01",
+            "",
+            "2026-01-011",
+            "2026-01",
+            "é26-01-01",
         ] {
             assert!(date("due", bad).is_err(), "{bad:?}");
         }

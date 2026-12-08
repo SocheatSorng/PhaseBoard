@@ -87,12 +87,12 @@ pub fn excerpt(text: &str, query: &str, width: usize) -> String {
         .chars()
         .map(|c| c.to_ascii_lowercase())
         .collect();
-    if needle.is_empty() || needle.len() > chars.len() {
+    if needle.is_empty() {
         return String::new();
     }
-    let Some(at) = (0..=chars.len() - needle.len()).find(|&i| {
-        chars[i..i + needle.len()]
-            .iter()
+    // `windows` yields nothing when the needle is longer than the text.
+    let Some(at) = chars.windows(needle.len()).position(|w| {
+        w.iter()
             .zip(&needle)
             .all(|(a, b)| a.to_ascii_lowercase() == *b)
     }) else {
@@ -104,7 +104,7 @@ pub fn excerpt(text: &str, query: &str, width: usize) -> String {
     if start > 0 {
         out.push('\u{2026}');
     }
-    out.extend(&chars[start..end]);
+    out.extend(chars.get(start..end).unwrap_or_default());
     if end < chars.len() {
         out.push('\u{2026}');
     }
@@ -133,5 +133,14 @@ mod tests {
         assert_eq!(e.chars().count(), 62);
         // Line breaks and runs of spaces collapse; non-ASCII text is cut on characters.
         assert_eq!(excerpt("é\n\n  é needle", "needle", 100), "é é needle");
+    }
+
+    #[test]
+    fn excerpt_edges_never_panic() {
+        // A query longer than the text, an exact match, a match at the very end, a blank query.
+        assert_eq!(excerpt("ab", "abc", 100), "");
+        assert_eq!(excerpt("abc", "ABC", 100), "abc");
+        assert_eq!(excerpt("xx abc", "abc", 100), "xx abc");
+        assert_eq!(excerpt("abc", "   ", 100), "");
     }
 }

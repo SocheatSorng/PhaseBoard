@@ -202,7 +202,10 @@ async fn seed(repo: &Repo) -> Result<(), Box<dyn Error>> {
                     format!("Short note for **{}**.", t.title)
                 }),
                 stage: Some(t.stage.into()),
-                milestone_id: t.milestone.checked_sub(1).map(|m| milestones[m]),
+                milestone_id: t
+                    .milestone
+                    .checked_sub(1)
+                    .and_then(|m| milestones.get(m).copied()),
                 priority: Some(t.priority),
                 due_date: t.due.map(Into::into),
                 tags: t.tags.iter().map(|s| (*s).to_string()).collect(),
