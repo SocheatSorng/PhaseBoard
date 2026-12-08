@@ -17,7 +17,20 @@
     <label class="visually-hidden" for="site-q">Search tasks</label>
     <input id="site-q" name="q" type="search" maxlength="200" placeholder="Search tasks" autocomplete="off">
   </form>
+  <button type="button" class="shortcuts-button" id="shortcuts-button" hidden aria-haspopup="dialog">Shortcuts</button>
 </header>
+<dialog id="shortcuts" class="shortcuts" aria-labelledby="shortcuts-title">
+  <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+  <dl>
+    <dt><kbd>/</kbd></dt><dd>Search</dd>
+    <dt><kbd>n</kbd></dt><dd>New task (on a board)</dd>
+    <dt><kbd>e</kbd></dt><dd>Edit (on a task page)</dd>
+    <dt><kbd>g</kbd> then <kbd>p</kbd></dt><dd>Go to the projects</dd>
+    <dt><kbd>?</kbd></dt><dd>This list</dd>
+  </dl>
+  <p class="hint">Not while typing in a field. Every shortcut is also a link or box on the page.</p>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
 <main>
 {% block content %}{% endblock %}
 </main>

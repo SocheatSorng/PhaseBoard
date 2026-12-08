@@ -112,7 +112,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     (
         "/static/app.js",
         "GET",
-        "Auto-refresh and drag-and-drop script",
+        "Auto-refresh, drag-and-drop, local times and keyboard shortcuts",
     ),
 ];
 

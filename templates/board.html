@@ -6,7 +6,7 @@
 <div class="page-head">
   <h1><span class="project-key">{{ project.key }}</span> {{ project.name }}</h1>
   <div class="head-actions">
-    {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/new">New task</a>{% endif %}
+    {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/new" data-shortcut="n" aria-keyshortcuts="n">New task</a>{% endif %}
     <a href="/p/{{ project.key }}/milestones">Milestones</a>
     <a href="/p/{{ project.key }}/activity">Activity</a>
     <a href="/p/{{ project.key }}/edit">Edit project</a>

@@ -22,6 +22,80 @@
   }
 })();
 
+// Keyboard shortcuts, on every page. Each one only does what a visible link, box or button
+// on the page already does: "/" focuses the search box, "n" follows the link marked
+// data-shortcut="n" (New task on a board), "e" the one marked "e" (Edit on a task page),
+// "g" then "p" goes to the projects, "?" opens the list of shortcuts (a <dialog> in the
+// page; its button is hidden without JavaScript). Keys are ignored while typing in a field
+// and when Ctrl, Alt or the Windows/Cmd key is held.
+(() => {
+  "use strict";
+  const help = document.getElementById("shortcuts");
+  const helpButton = document.getElementById("shortcuts-button");
+  if (help && helpButton && typeof help.showModal === "function") {
+    helpButton.hidden = false;
+    helpButton.addEventListener("click", () => help.showModal());
+  }
+  let pendingG = false;
+  let gTimer = null;
+
+  function typing(target) {
+    if (!(target instanceof Element)) return false;
+    return (
+      target.isContentEditable ||
+      target.closest("input, textarea, select, [contenteditable]") !== null
+    );
+  }
+
+  function follow(key) {
+    const link = document.querySelector(`a[data-shortcut="${key}"]`);
+    if (link) link.click();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (typing(e.target)) return;
+    if (help && help.open) return; // Esc closes it (the browser does that)
+    const key = e.key;
+    if (pendingG) {
+      pendingG = false;
+      clearTimeout(gTimer);
+      if (key === "p") {
+        e.preventDefault();
+        window.location.assign("/");
+      }
+      return;
+    }
+    switch (key) {
+      case "/": {
+        const search = document.getElementById("site-q");
+        if (search) {
+          e.preventDefault();
+          search.focus();
+        }
+        break;
+      }
+      case "n":
+      case "e":
+        follow(key);
+        break;
+      case "g":
+        pendingG = true;
+        gTimer = setTimeout(() => {
+          pendingG = false;
+        }, 1500);
+        break;
+      case "?":
+        if (help && typeof help.showModal === "function") {
+          e.preventDefault();
+          help.showModal();
+        }
+        break;
+      default:
+    }
+  });
+})();
+
 (() => {
   "use strict";
   const INTERVAL_MS = 5000;

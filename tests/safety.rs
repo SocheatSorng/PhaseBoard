@@ -324,7 +324,9 @@ fn assert_no_injection(path: &str, html: &str) {
                 && (lower.starts_with("<form class=\"filter\"")
                     || lower.starts_with("<form class=\"edit-form\" method=\"post\"")
                     || tag
-                        == "<form class=\"search\" role=\"search\" method=\"get\" action=\"/search\">");
+                        == "<form class=\"search\" role=\"search\" method=\"get\" action=\"/search\">"
+                    // and the shortcut list's Close button (closes the dialog, sends nothing).
+                    || tag == "<form method=\"dialog\">");
             assert!(
                 name != banned || ours,
                 "{path}: injected <{banned}> tag: {tag}"

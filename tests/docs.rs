@@ -117,3 +117,27 @@ fn readme_page_table_matches_routes() {
         "README page table and web::ROUTES differ"
     );
 }
+
+/// Every `<kbd>` key, in order, in `text`.
+fn kbd_keys(text: &str) -> Vec<String> {
+    text.split("<kbd>")
+        .skip(1)
+        .filter_map(|s| s.split_once("</kbd>").map(|(k, _)| k.to_string()))
+        .collect()
+}
+
+#[test]
+fn readme_shortcuts_match_the_shortcut_list() {
+    let base =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/base.html"))
+            .unwrap();
+    let dialog = &base[base.find("<dialog id=\"shortcuts\"").unwrap()..];
+    let readme = readme();
+    let section = readme
+        .split("### Keyboard shortcuts")
+        .nth(1)
+        .and_then(|s| s.split("\n#").next())
+        .expect("README has a Keyboard shortcuts section");
+    assert_eq!(kbd_keys(section), kbd_keys(dialog));
+    assert!(kbd_keys(dialog).len() >= 5);
+}

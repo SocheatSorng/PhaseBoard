@@ -929,3 +929,67 @@ time {
 .hit-excerpt {
   font-size: 0.9rem;
 }
+
+/* ---- Keyboard shortcuts (phase 4) ---- */
+
+.shortcuts-button {
+  padding: 4px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.shortcuts-button:focus-visible,
+.shortcuts button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.shortcuts {
+  max-width: min(28rem, calc(100vw - 32px));
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.shortcuts::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.shortcuts h2 {
+  margin-top: 0;
+}
+
+.shortcuts dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+}
+
+.shortcuts dd {
+  margin: 0;
+}
+
+kbd {
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.shortcuts button {
+  padding: 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

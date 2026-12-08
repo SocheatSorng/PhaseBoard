@@ -5,7 +5,7 @@
 <article class="task">
   <div class="page-head">
     <h1><span class="card-key">{{ task.key }}</span> {{ task.title }}</h1>
-    {% if !project.archived %}<a class="button" href="/t/{{ task.key }}/edit">Edit</a>{% endif %}
+    {% if !project.archived %}<a class="button" href="/t/{{ task.key }}/edit" data-shortcut="e" aria-keyshortcuts="e">Edit</a>{% endif %}
   </div>
   {% if task.archived %}<p class="notice-bar">This task is archived.{% if !project.archived %} <a href="/t/{{ task.key }}/purge">Purge it for good</a>{% endif %}</p>{% endif %}
   <dl class="fields">

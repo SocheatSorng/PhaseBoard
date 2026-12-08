@@ -105,7 +105,21 @@ Editing works like it does for Claude, and every change is logged as `web`:
 | `/p/{KEY}/purge` | GET, POST | Purge an archived project and everything in it |
 | `/t/{KEY-N}/place` | POST | Drag-and-drop: put the task in a stage before a card |
 | `/static/app.css` | GET | Stylesheet |
-| `/static/app.js` | GET | Auto-refresh and drag-and-drop script |
+| `/static/app.js` | GET | Auto-refresh, drag-and-drop, local times and keyboard shortcuts |
+
+### Keyboard shortcuts
+
+The Shortcuts button in the header (or the `?` key) lists them. They never fire while you
+type in a field or hold Ctrl, Alt or the Windows key, and each one only does what a link or
+box on the page already does:
+
+| Key | What it does |
+| --- | --- |
+| <kbd>/</kbd> | Search |
+| <kbd>n</kbd> | New task (on a board) |
+| <kbd>e</kbd> | Edit (on a task page) |
+| <kbd>g</kbd> then <kbd>p</kbd> | Go to the projects |
+| <kbd>?</kbd> | This list |
 
 To look at the pages on fake data (for design work, or to try it without your own data),
 run the UI harness, described in `tools/ui-harness/README.md`.
