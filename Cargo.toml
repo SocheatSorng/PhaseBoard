@@ -34,6 +34,11 @@ panic = "warn"
 indexing_slicing = "warn"
 dbg_macro = "warn"
 
+# Debug and test builds keep only line numbers (enough for panics and backtraces), not full
+# debug info: the full .pdb files were most of a multi-GB target folder per checkout.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = true
 codegen-units = 1
