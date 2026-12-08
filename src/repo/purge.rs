@@ -66,6 +66,8 @@ impl Repo {
 
         let mut tx = self.write_tx().await?;
         let (preview, ids) = task_preview(&mut tx, task_key).await?;
+        // Again inside the transaction: the item could have changed since the check above.
+        confirm(&preview, typed)?;
         sqlx::query("DELETE FROM task_tag WHERE task_id = ?")
             .bind(ids.item)
             .execute(&mut *tx)
@@ -105,6 +107,8 @@ impl Repo {
 
         let mut tx = self.write_tx().await?;
         let (preview, ids) = milestone_preview(&mut tx, id).await?;
+        // Again inside the transaction: the item could have changed since the check above.
+        confirm(&preview, typed)?;
         // The version goes up so an edit form opened before cannot put the milestone back.
         sqlx::query(concat!(
             "UPDATE task SET milestone_id = NULL, version = version + 1, updated_at = ",
@@ -156,6 +160,8 @@ impl Repo {
 
         let mut tx = self.write_tx().await?;
         let (preview, ids) = project_preview(&mut tx, project_key).await?;
+        // Again inside the transaction: the item could have changed since the check above.
+        confirm(&preview, typed)?;
         // Children before parents, so no foreign key is ever left dangling.
         for sql in [
             "DELETE FROM task_tag WHERE task_id IN (SELECT id FROM task WHERE project_id = ?)",
