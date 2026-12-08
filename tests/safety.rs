@@ -650,3 +650,46 @@ async fn refused_forms_do_not_let_input_inject_markup() {
         r.body
     );
 }
+
+#[tokio::test]
+async fn purge_pages_do_not_let_stored_text_or_input_inject_markup() {
+    let (dir, router, m) = hostile_db().await;
+    // Archive the hostile task and milestone so their purge pages show (GONE already is).
+    let pool = phaseboard::db::open(&dir.path().join("t.db"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE task SET archived = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE milestone SET archived = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let h = hostile();
+    for path in [
+        "/t/EVIL-1/purge".to_string(),
+        format!("/m/{m}/purge"),
+        "/p/GONE/purge".to_string(),
+    ] {
+        let r = common::get(&router, &path).await;
+        assert_eq!(r.status, axum::http::StatusCode::OK, "{path}");
+        assert!(
+            r.body.contains("&#60;script&#62;"),
+            "{path}: hostile text not shown"
+        );
+        assert_no_injection(&path, &r.body);
+        // A wrong typed key shows the page again; the message names the hostile name.
+        // (Not the hostile text alone: that is the milestone's name, so it would confirm.)
+        let typed = format!("{h} x");
+        let r = common::post_form(&router, &path, &[("confirm", &typed)]).await;
+        assert_eq!(r.status, axum::http::StatusCode::BAD_REQUEST, "{path}");
+        assert_no_injection(&path, &r.body);
+    }
+    // The lists that link to them.
+    for path in ["/t/EVIL-1", "/p/EVIL/milestones", "/?archived=1"] {
+        let r = common::get(&router, path).await;
+        assert!(r.body.contains("/purge\""), "{path}: no purge link");
+        assert_no_injection(path, &r.body);
+    }
+}

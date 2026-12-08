@@ -25,7 +25,8 @@ for you and an MCP server for Claude, both working on the same SQLite file.
   shown as text, and the result is sanitised (no images, links only to `http`, `https` and
   `mailto`).
 - Your data lives in `%LOCALAPPDATA%\PhaseBoard`, never in this repository.
-- Claude (over MCP) can create, change, move and archive, but never delete. Every change it
+- Claude (over MCP) can create, change, move and archive, but never delete: there is no
+  purge tool. Only you can purge an archived item, in the web UI. Every change Claude
   makes is logged as `mcp` in the activity log, next to your own changes (`web`).
 
 ## Install
@@ -61,7 +62,16 @@ Editing works like it does for Claude, and every change is logged as `web`:
 - **Milestones**: Milestones on a board lists them with their due dates, with New milestone
   and Edit (name, description, due date, archive).
 - **Tasks**: New task on a board; Edit on a task page changes every field, including the
-  stage, the tags (one field, separated by commas) and archived. Nothing is ever deleted.
+  stage, the tags (one field, separated by commas) and archived.
+- **Purge**: archiving hides; purging removes for good. Only an archived task, milestone or
+  project can be purged: Purge on an archived task's page, next to an archived milestone,
+  or next to an archived project (Show archived). The page shows what will go and asks you
+  to type the key (`PLUG-12`, `PLUG`) or the milestone's name. First the whole database is
+  copied to `%LOCALAPPDATA%\PhaseBoard\backups\` (PhaseBoard never deletes those copies;
+  to undo, close `serve` and Claude, delete `phaseboard.db-wal` and `phaseboard.db-shm`,
+  and copy a backup over `phaseboard.db`). A purged milestone's tasks stay, without a
+  milestone. A task or milestone inside an archived project goes only with the whole
+  project. Task numbers are never reused.
 - **Drag and drop**: drag a card to another column, or up and down its column; it is saved
   at once. The edit form's Stage field does the same without a mouse (or without
   JavaScript). If the board changed meanwhile, the drop is refused and the board shows what
@@ -80,6 +90,9 @@ Editing works like it does for Claude, and every change is logged as `web`:
 | `/m/{id}/edit` | GET, POST | Edit milestone: name, description, due date, archived |
 | `/t/{KEY-N}` | GET | Task: fields, Markdown description, activity |
 | `/t/{KEY-N}/edit` | GET, POST | Edit task: all fields, stage, tags, archived |
+| `/t/{KEY-N}/purge` | GET, POST | Purge an archived task for good (typed key, backup first) |
+| `/m/{id}/purge` | GET, POST | Purge an archived milestone for good; its tasks stay |
+| `/p/{KEY}/purge` | GET, POST | Purge an archived project and everything in it |
 | `/t/{KEY-N}/place` | POST | Drag-and-drop: put the task in a stage before a card |
 | `/static/app.css` | GET | Stylesheet |
 | `/static/app.js` | GET | Auto-refresh and drag-and-drop script |

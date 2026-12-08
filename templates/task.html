@@ -7,7 +7,7 @@
     <h1><span class="card-key">{{ task.key }}</span> {{ task.title }}</h1>
     {% if !project.archived %}<a class="button" href="/t/{{ task.key }}/edit">Edit</a>{% endif %}
   </div>
-  {% if task.archived %}<p class="notice-bar">This task is archived.</p>{% endif %}
+  {% if task.archived %}<p class="notice-bar">This task is archived.{% if !project.archived %} <a href="/t/{{ task.key }}/purge">Purge it for good</a>{% endif %}</p>{% endif %}
   <dl class="fields">
     <dt>Stage</dt><dd>{{ task.stage }}{% if task.done %} <span class="badge badge-done">done</span>{% endif %}</dd>
     <dt>Priority</dt><dd>{% if priority.is_empty() %}None{% else %}<span class="pill pill-priority priority-{{ priority }}">{{ priority }}</span>{% endif %}</dd>

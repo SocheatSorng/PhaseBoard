@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Purge {{ preview.what }}{% endblock %}
+{% block crumbs %}{% for (href, text) in crumbs %}<span class="sep">/</span>{% if href.is_empty() %}<span>{{ text }}</span>{% else %}<a href="{{ href }}">{{ text }}</a>{% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<h1>Purge {{ preview.what }}</h1>
+{% if let Some(e) = error %}<p class="form-error" role="alert" id="form-error">{{ e }}</p>{% endif %}
+<section class="purge-summary" aria-labelledby="purge-what">
+  <h2 id="purge-what">What goes</h2>
+  <p class="purge-name">{{ preview.name }}</p>
+  <ul class="purge-counts">
+    {% if preview.milestones > 0 && !keeps_tasks %}<li>{{ preview.milestones }} milestone{% if preview.milestones != 1 %}s{% endif %}</li>{% endif %}
+    {% if keeps_tasks %}
+    <li>The milestone itself</li>
+    {% else %}
+    <li>{{ preview.tasks }} task{% if preview.tasks != 1 %}s{% endif %}, with their tags</li>
+    {% endif %}
+    <li>{{ preview.activity }} activity entr{% if preview.activity == 1 %}y{% else %}ies{% endif %}</li>
+  </ul>
+  {% if keeps_tasks %}<p>Its {{ preview.tasks }} task{% if preview.tasks != 1 %}s stay{% else %} stays{% endif %}, without a milestone, with {% if preview.tasks != 1 %}their{% else %}its{% endif %} history.</p>{% endif %}
+  <p class="hint">This cannot be undone in PhaseBoard. A copy of the whole database is saved first in the <code>backups</code> folder next to it (<code>%LOCALAPPDATA%\PhaseBoard\backups</code>); PhaseBoard never deletes those copies, so you can restore one by hand.</p>
+</section>
+<form class="edit-form" method="post" action="{{ action }}">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  <div class="field">
+    <label for="confirm">Type <code class="confirm-text">{{ preview.confirm }}</code> to confirm</label>
+    <input id="confirm" name="confirm" type="text" required autocomplete="off" spellcheck="false"{% if error.is_some() %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="button-danger">Purge for good</button>
+    <a href="{{ cancel }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

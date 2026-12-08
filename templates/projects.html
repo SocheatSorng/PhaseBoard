@@ -24,6 +24,7 @@
       {% if p.archived %}<span class="badge">Archived</span>{% endif %}
     </a>
     {% if !p.description.is_empty() %}<p class="project-desc">{{ p.description }}</p>{% endif %}
+    {% if p.archived %}<p class="project-purge"><a href="/p/{{ p.key }}/purge">Purge</a></p>{% endif %}
     <p class="counts"><span class="count-open">{{ p.open_tasks }} open</span> · <span class="count-done">{{ p.done_tasks }} done</span></p>
   </li>
   {% endfor %}

@@ -827,3 +827,38 @@ time {
 .board-status:empty {
   display: none;
 }
+
+/* ---- Purge (phase 4) ---- */
+
+.edit-form button.button-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--accent-text);
+}
+
+.purge-summary {
+  max-width: 760px;
+  margin-bottom: var(--gap);
+}
+
+.purge-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.purge-counts {
+  padding-left: 1.2em;
+}
+
+.confirm-text {
+  overflow-wrap: anywhere;
+}
+
+.milestone-purge,
+.project-purge a {
+  color: var(--danger);
+}
+
+.project-purge {
+  margin: 4px 0 0;
+}

@@ -16,6 +16,7 @@
     {% if m.archived %}<span class="badge">Archived</span>{% endif %}
     <span class="milestone-due">{% if let Some(d) = m.due_date %}Due {{ d }}{% else %}No due date{% endif %}</span>
     <a class="milestone-edit" href="/m/{{ m.id }}/edit">Edit</a>
+    {% if m.archived && !project.archived %}<a class="milestone-purge" href="/m/{{ m.id }}/purge">Purge</a>{% endif %}
   </li>
   {% endfor %}
 </ul>

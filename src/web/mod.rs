@@ -12,6 +12,7 @@ mod forms;
 mod guard;
 pub mod markdown;
 mod pages;
+mod purge;
 
 use std::io;
 use std::sync::Arc;
@@ -74,6 +75,21 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "/t/{KEY-N}/edit",
         "GET, POST",
         "Edit task: all fields, stage, tags, archived",
+    ),
+    (
+        "/t/{KEY-N}/purge",
+        "GET, POST",
+        "Purge an archived task for good (typed key, backup first)",
+    ),
+    (
+        "/m/{id}/purge",
+        "GET, POST",
+        "Purge an archived milestone for good; its tasks stay",
+    ),
+    (
+        "/p/{KEY}/purge",
+        "GET, POST",
+        "Purge an archived project and everything in it",
     ),
     (
         "/t/{KEY-N}/place",
@@ -173,6 +189,18 @@ pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
         .route(
             "/t/{key}/edit",
             get(forms::edit_task_form).post(forms::update_task),
+        )
+        .route(
+            "/t/{key}/purge",
+            get(purge::task_form).post(purge::purge_task),
+        )
+        .route(
+            "/m/{id}/purge",
+            get(purge::milestone_form).post(purge::purge_milestone),
+        )
+        .route(
+            "/p/{key}/purge",
+            get(purge::project_form).post(purge::purge_project),
         )
         .route("/static/app.css", get(pages::app_css))
         .route("/static/app.js", get(pages::app_js))
