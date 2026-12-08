@@ -1,10 +1,10 @@
 # Phase 4 plan: activity, polish, release
 
-Spec: `docs/spec.md` (Phase 4). Drafted 2026-12-08, decisions taken 2026-12-08,
-**awaiting your approval**.
+Spec: `docs/spec.md` (Phase 4). Drafted, decided and approved 2026-12-08.
 Branch `claude/phase4-activity-polish`, built on phase 3 (merge phase 3 first). Tracked in
-PhaseBoard itself: project `PB`, milestone "Phase 4: activity, polish, release" (made once
-this plan is approved).
+PhaseBoard itself: project `PB`, milestone "Phase 4: activity, polish, release": PB-31
+(plan), PB-28 (slices 1-2), PB-32 (3), PB-26 (4), PB-27 (5), PB-33 and PB-19 (6), PB-29 and
+PB-30 (7).
 
 ## Goal
 
