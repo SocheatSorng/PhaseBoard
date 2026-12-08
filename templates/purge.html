@@ -12,7 +12,7 @@
     {% if keeps_tasks %}
     <li>The milestone itself</li>
     {% else %}
-    <li>{{ preview.tasks }} task{% if preview.tasks != 1 %}s{% endif %}, with their tags</li>
+    <li>{{ preview.tasks }} task{% if preview.tasks != 1 %}s, with their tags{% else %}, with its tags{% endif %}</li>
     {% endif %}
     <li>{{ preview.activity }} activity entr{% if preview.activity == 1 %}y{% else %}ies{% endif %}</li>
   </ul>

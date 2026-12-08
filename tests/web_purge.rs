@@ -180,3 +180,16 @@ async fn items_in_an_archived_project_offer_no_purge() {
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert!(r.body.contains("purge the whole project"));
 }
+
+#[tokio::test]
+async fn refusal_pages_read_as_sentences() {
+    let (_dir, repo, router) = common::app().await;
+    let (m1, _) = common::seed(&repo).await;
+    let r = get(&router, &format!("/m/{m1}/purge")).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(
+        r.body.contains("Milestone Phase 1: core is not archived"),
+        "{}",
+        r.body
+    );
+}
