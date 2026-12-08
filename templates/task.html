@@ -24,10 +24,9 @@
     <ol class="activity-log">
       {% for a in activity %}
       <li>
-        <span class="actor actor-{% if a.actor == "mcp" %}mcp{% else %}web{% endif %}">{{ a.actor }}</span>
-        <span class="kind">{{ a.kind }}</span>
-        <time>{{ a.at }}</time>
-        {% if !a.detail.is_empty() %}<code class="detail">{{ a.detail }}</code>{% endif %}
+        <span class="actor actor-{{ a.actor }}">{{ a.actor }}</span>
+        <span class="sentence">{{ a.sentence }}</span>
+        <time datetime="{{ a.at_iso }}">{{ a.at }}</time>
       </li>
       {% endfor %}
     </ol>

@@ -443,15 +443,15 @@ async fn task_page_shows_fields_markdown_and_activity() {
     assert!(b.contains("<h1>Prove concurrency</h1>"), "Markdown heading");
     assert!(b.contains("<strong>detail</strong>"), "Markdown bold");
     let log = between(b, "class=\"activity-log\"", "</ol>");
-    let created = log.find("task.created").unwrap();
-    let moved = log.find("task.moved").unwrap();
+    // Sentences, not JSON (phase 4).
+    let created = log.find("created \u{201c}Prove concurrency\u{201d} in In Progress");
+    let moved = log.find("moved from In Progress to Review");
+    assert!(created.is_some() && moved.is_some(), "{log}");
     assert!(created < moved, "oldest first");
+    assert!(!log.contains("&#34;from&#34;"), "raw JSON shown: {log}");
     assert!(log.contains("actor actor-mcp"));
-    assert!(
-        log.contains("&#34;from&#34;:&#34;In Progress&#34;"),
-        "{log}"
-    );
     assert!(log.contains(" UTC</time>"));
+    assert!(log.contains("<time datetime=\"20"), "{log}");
 }
 
 #[tokio::test]

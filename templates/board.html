@@ -8,6 +8,7 @@
   <div class="head-actions">
     {% if !project.archived %}<a class="button" href="/p/{{ project.key }}/new">New task</a>{% endif %}
     <a href="/p/{{ project.key }}/milestones">Milestones</a>
+    <a href="/p/{{ project.key }}/activity">Activity</a>
     <a href="/p/{{ project.key }}/edit">Edit project</a>
   </div>
   {% if !milestones.is_empty() %}

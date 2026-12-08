@@ -147,32 +147,62 @@ impl Repo {
         .await
     }
 
+    /// A project's latest `limit` changes, newest first; only one actor's (`web` or `mcp`)
+    /// when `actor` is given.
+    ///
+    /// # Errors
+    /// When the project does not exist.
+    pub async fn recent_project_activity(
+        &self,
+        project_key: &str,
+        actor: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Activity>> {
+        let project_id = self.project_id(&self.pool, project_key).await?.0;
+        let rows = sqlx::query_as(concat!(
+            activity_select!(),
+            " WHERE a.project_id = ?1 AND (?2 IS NULL OR a.actor = ?2)
+              ORDER BY a.id DESC LIMIT ?3"
+        ))
+        .bind(project_id)
+        .bind(actor)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ActivityRow::into_activity).collect())
+    }
+
     async fn activity_query(&self, sql: &'static str, id: i64) -> Result<Vec<Activity>> {
-        #[derive(sqlx::FromRow)]
-        struct Row {
-            id: i64,
-            project_key: String,
-            milestone_id: Option<i64>,
-            task_key: Option<String>,
-            actor: String,
-            kind: String,
-            detail: String,
-            at: String,
+        let rows: Vec<ActivityRow> = sqlx::query_as(sql).bind(id).fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(ActivityRow::into_activity).collect())
+    }
+}
+
+/// An activity row as stored (detail as JSON text).
+#[derive(sqlx::FromRow)]
+struct ActivityRow {
+    id: i64,
+    project_key: String,
+    milestone_id: Option<i64>,
+    task_key: Option<String>,
+    actor: String,
+    kind: String,
+    detail: String,
+    at: String,
+}
+
+impl ActivityRow {
+    fn into_activity(self) -> Activity {
+        Activity {
+            id: self.id,
+            project_key: self.project_key,
+            milestone_id: self.milestone_id,
+            task_key: self.task_key,
+            actor: self.actor,
+            kind: self.kind,
+            detail: serde_json::from_str(&self.detail).unwrap_or(Value::Null),
+            at: self.at,
         }
-        let rows: Vec<Row> = sqlx::query_as(sql).bind(id).fetch_all(&self.pool).await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Activity {
-                id: r.id,
-                project_key: r.project_key,
-                milestone_id: r.milestone_id,
-                task_key: r.task_key,
-                actor: r.actor,
-                kind: r.kind,
-                detail: serde_json::from_str(&r.detail).unwrap_or(Value::Null),
-                at: r.at,
-            })
-            .collect())
     }
 }
 

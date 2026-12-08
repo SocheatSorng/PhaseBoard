@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Activity · {{ project.key }}{% endblock %}
+{% block crumbs %}<span class="sep">/</span><a href="/p/{{ project.key }}">{{ project.key }}</a><span class="sep">/</span><span>Activity</span>{% endblock %}
+{% block content %}
+<div class="page-head page-head-narrow">
+  <h1>Activity <span class="project-key">{{ project.key }}</span></h1>
+  <nav class="head-actions actor-filter" aria-label="Who made the change">
+    {% if actor.is_empty() %}<span aria-current="page">Everyone</span>{% else %}<a href="/p/{{ project.key }}/activity">Everyone</a>{% endif %}
+    {% if actor == "web" %}<span aria-current="page">You (web)</span>{% else %}<a href="/p/{{ project.key }}/activity?actor=web">You (web)</a>{% endif %}
+    {% if actor == "mcp" %}<span aria-current="page">Claude (mcp)</span>{% else %}<a href="/p/{{ project.key }}/activity?actor=mcp">Claude (mcp)</a>{% endif %}
+  </nav>
+</div>
+{% if rows.is_empty() %}
+<p class="empty">No changes{% if !actor.is_empty() %} by {{ actor }}{% endif %} yet.</p>
+{% else %}
+<ol class="activity-log activity-page">
+  {% for a in rows %}
+  <li>
+    <span class="actor actor-{{ a.actor }}">{{ a.actor }}</span>
+    {% if let Some((href, label)) = a.about %}<a class="about" href="{{ href }}">{{ label }}</a>{% endif %}
+    <span class="sentence">{{ a.sentence }}</span>
+    <time datetime="{{ a.at_iso }}">{{ a.at }}</time>
+  </li>
+  {% endfor %}
+</ol>
+{% if rows.len() as i64 >= limit %}<p class="hint">The latest {{ limit }} changes are shown.</p>{% endif %}
+{% endif %}
+{% endblock %}

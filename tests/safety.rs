@@ -364,6 +364,9 @@ async fn no_page_lets_stored_text_inject_markup() {
         format!("/m/{m}/edit"),
         "/t/EVIL-1/edit".to_string(),
         "/p/GONE/edit".to_string(),
+        // Phase 4 pages.
+        "/p/EVIL/activity".to_string(),
+        "/p/EVIL/activity?actor=mcp".to_string(),
     ];
     for path in &pages {
         let r = common::get(&router, path).await;
@@ -690,6 +693,76 @@ async fn purge_pages_do_not_let_stored_text_or_input_inject_markup() {
     for path in ["/t/EVIL-1", "/p/EVIL/milestones", "/?archived=1"] {
         let r = common::get(&router, path).await;
         assert!(r.body.contains("/purge\""), "{path}: no purge link");
+        assert_no_injection(path, &r.body);
+    }
+}
+
+#[tokio::test]
+async fn activity_sentences_do_not_let_stored_text_inject_markup() {
+    // Real kinds (not the hostile_db's overwritten ones), so every sentence is built from
+    // hostile titles, names, stages and tags.
+    use phaseboard::repo::{MilestonePatch, NewMilestone, NewProject, NewTask, TaskPatch};
+    let (_dir, repo, router) = common::app().await;
+    // Short enough for every name and title limit.
+    let h = "<script>alert(1)</script> \"><img src=x onerror=alert(1)> '><svg onload=x>";
+    let line = |s: &str| s.to_string();
+    let tag = "<b>x</b>";
+    repo.create_project(NewProject {
+        key: "EVIL".into(),
+        name: line(h),
+        description: None,
+    })
+    .await
+    .unwrap();
+    let m = repo
+        .create_milestone(
+            "EVIL",
+            NewMilestone {
+                name: line(h),
+                ..NewMilestone::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+    repo.create_task(
+        "EVIL",
+        NewTask {
+            title: line(h),
+            tags: vec![tag.into()],
+            ..NewTask::default()
+        },
+    )
+    .await
+    .unwrap();
+    repo.update_task(
+        "EVIL-1",
+        TaskPatch {
+            title: Some(format!("{} 2", line(h))),
+            milestone_id: Some(Some(m)),
+            tags: Some(vec!["\"><img src=x onerror=alert(1)>".into()]),
+            ..TaskPatch::default()
+        },
+    )
+    .await
+    .unwrap();
+    repo.update_milestone(
+        m,
+        MilestonePatch {
+            name: Some(format!("{} 3", line(h))),
+            ..MilestonePatch::default()
+        },
+    )
+    .await
+    .unwrap();
+    for path in ["/t/EVIL-1", "/p/EVIL/activity"] {
+        let r = common::get(&router, path).await;
+        assert_eq!(r.status, axum::http::StatusCode::OK, "{path}");
+        assert!(r.body.contains("renamed from"), "{path}: sentences shown");
+        assert!(
+            r.body.contains("&#60;script&#62;"),
+            "{path}: hostile text shown"
+        );
         assert_no_injection(path, &r.body);
     }
 }

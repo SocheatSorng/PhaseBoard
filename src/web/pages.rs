@@ -8,9 +8,10 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
 
+use super::activity::ActivityRow;
 use super::{AppState, markdown};
 use crate::error::Error;
-use crate::repo::{Activity, Milestone, Project, ProjectSummary, Stage, Task, TaskFilter};
+use crate::repo::{Milestone, Project, ProjectSummary, Stage, Task, TaskFilter};
 
 /// An error shown as a page: user errors with their message, system errors as a generic one
 /// (the details go to the console only).
@@ -363,37 +364,6 @@ pub(super) async fn place_task(
 // ---------------------------------------------------------------------------------------------
 // Task
 
-struct ActivityRow {
-    at: String,
-    actor: String,
-    kind: String,
-    /// The change as compact JSON text (escaped by the template like any other text).
-    detail: String,
-}
-
-impl From<Activity> for ActivityRow {
-    fn from(a: Activity) -> Self {
-        Self {
-            at: short_time(&a.at),
-            actor: a.actor,
-            kind: a.kind,
-            detail: match &a.detail {
-                serde_json::Value::Object(o) if o.is_empty() => String::new(),
-                serde_json::Value::Null => String::new(),
-                other => other.to_string(),
-            },
-        }
-    }
-}
-
-/// `2026-12-07T15:04:05.123Z` as `2026-12-07 15:04 UTC`.
-fn short_time(at: &str) -> String {
-    match at.get(..16) {
-        Some(head) if at.ends_with('Z') => format!("{} UTC", head.replacen('T', " ", 1)),
-        _ => at.to_string(),
-    }
-}
-
 #[derive(Template)]
 #[template(path = "task.html")]
 struct TaskPage {
@@ -409,6 +379,7 @@ pub(super) async fn task(State(app): State<AppState>, Path(key): Path<String>) -
     let task = app.repo.get_task(&key).await?;
     let project = app.repo.get_project(&task.project_key).await?;
     let activity = app.repo.task_activity(&task.key).await?;
+    let names = super::activity::milestone_names(&app, &task.project_key).await?;
     let today = today(&app).await?;
     render(&TaskPage {
         overdue: is_overdue(&task, &today),
@@ -417,22 +388,11 @@ pub(super) async fn task(State(app): State<AppState>, Path(key): Path<String>) -
             p => p,
         },
         description_html: markdown::render(&task.description),
-        activity: activity.into_iter().map(ActivityRow::from).collect(),
+        activity: activity
+            .into_iter()
+            .map(|a| ActivityRow::new(a, &names))
+            .collect(),
         project,
         task,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::short_time;
-
-    #[test]
-    fn times_are_shortened_to_minutes() {
-        assert_eq!(
-            short_time("2026-12-07T15:04:05.123Z"),
-            "2026-12-07 15:04 UTC"
-        );
-        assert_eq!(short_time("odd"), "odd");
-    }
 }

@@ -63,6 +63,10 @@ Editing works like it does for Claude, and every change is logged as `web`:
   and Edit (name, description, due date, archive).
 - **Tasks**: New task on a board; Edit on a task page changes every field, including the
   stage, the tags (one field, separated by commas) and archived.
+- **Activity**: a task page lists its changes, and Activity on a board lists the project's
+  latest 200, newest first, each as a sentence ("moved from To Do to Done", "tags: +ui
+  −old") with who made it: `web` (you) or `mcp` (Claude). Filter by either. Times show in
+  your local time (in UTC without JavaScript).
 - **Purge**: archiving hides; purging removes for good. Only an archived task, milestone or
   project can be purged: Purge on an archived task's page, next to an archived milestone,
   or next to an archived project (Show archived). The page shows what will go and asks you
@@ -85,6 +89,7 @@ Editing works like it does for Claude, and every change is logged as `web`:
 | `/p/{KEY}/board` | GET | The board columns alone (auto-refresh) |
 | `/p/{KEY}/edit` | GET, POST | Edit project: name, description, archived |
 | `/p/{KEY}/new` | GET, POST | New task form / create it |
+| `/p/{KEY}/activity` | GET | Project activity, newest first; `?actor=web` or `?actor=mcp` filters |
 | `/p/{KEY}/milestones` | GET | Milestones with due dates; links to new/edit |
 | `/p/{KEY}/milestones/new` | GET, POST | New milestone form / create it |
 | `/m/{id}/edit` | GET, POST | Edit milestone: name, description, due date, archived |

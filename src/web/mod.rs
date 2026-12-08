@@ -8,6 +8,7 @@
 //!   and the other headers on every response, refusals and 404s included;
 //! - templates escape everything; Markdown goes through [`markdown::render`].
 
+mod activity;
 mod forms;
 mod guard;
 pub mod markdown;
@@ -51,6 +52,11 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "Edit project: name, description, archived",
     ),
     ("/p/{KEY}/new", "GET, POST", "New task form / create it"),
+    (
+        "/p/{KEY}/activity",
+        "GET",
+        "Project activity, newest first; `?actor=web` or `?actor=mcp` filters",
+    ),
     (
         "/p/{KEY}/milestones",
         "GET",
@@ -170,6 +176,7 @@ pub fn router(repo: Repo, port: u16, token: CsrfToken) -> Router {
             get(forms::edit_project_form).post(forms::update_project),
         )
         .route("/p/{key}/milestones", get(forms::milestones))
+        .route("/p/{key}/activity", get(activity::project_activity))
         .route(
             "/p/{key}/milestones/new",
             get(forms::new_milestone_form).post(forms::create_milestone),

@@ -544,7 +544,11 @@ main > .project-desc {
   color: var(--text);
 }
 
-.kind {
+.sentence {
+  overflow-wrap: anywhere;
+}
+
+.activity-log .about {
   font-weight: 600;
 }
 
@@ -553,12 +557,6 @@ time {
   font-size: 0.85rem;
 }
 
-.detail {
-  flex-basis: 100%;
-  font-size: 0.8rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
 
 @media (max-width: 600px) {
   main {
@@ -861,4 +859,10 @@ time {
 
 .project-purge {
   margin: 4px 0 0;
+}
+
+/* ---- Project activity (phase 4) ---- */
+
+.actor-filter [aria-current="page"] {
+  font-weight: 700;
 }

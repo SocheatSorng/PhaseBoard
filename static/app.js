@@ -6,6 +6,22 @@
 //   the server answers with replaces it. A refused drop shows the server's message and
 //   reloads the board, so the page never shows something that was not saved.
 // Without JavaScript the board is read-only and the task's edit form changes its stage.
+//
+// On every page it shows activity times (<time datetime>, stored in UTC) in local time;
+// without JavaScript they stay as "2026-12-08 14:03 UTC".
+(() => {
+  "use strict";
+  const pad = (n) => String(n).padStart(2, "0");
+  for (const t of document.querySelectorAll("time[datetime]")) {
+    const d = new Date(t.dateTime);
+    if (Number.isNaN(d.getTime())) continue;
+    t.title = t.textContent;
+    t.textContent =
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+      `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+})();
+
 (() => {
   "use strict";
   const INTERVAL_MS = 5000;
